@@ -1,8 +1,6 @@
 # ⚠️ THE ROM IS NEVER COMMITTED.
-# Johan Kotlinski consented to this decompilation; that is not consent to
-# redistribute LSDj. Supply your own copy as baserom.gb -- every decomp works
-# this way, and it is the line between "source that explains the program" and
-# "a copy of the program".
+# LSDj is Johan Kotlinski's work. This project is independent and is not
+# affiliated with or endorsed by him. Supply your own copy as baserom.gb.
 baserom.gb
 *.gb
 *.sav

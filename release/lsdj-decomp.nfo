@@ -67,14 +67,14 @@
    * Names inherited from 9.4.0 are address-checked. Their meanings are
      not all re-checked against 9.4.2 behaviour.
 
-   * The original Windows compiler agrees with the rebuilt one on all 519
-     functions it built, so the 340 are not a tooling fault. Either the
-     author's compiler differed or his C did. That is the open problem.
+   * The 340 need passes because LSDj's compiler was a modified GBDK that
+     tracked the accumulator. gmoben's project worked that out and models
+     it with one rule set. Ours still picks passes per function. Next job.
 
   --[ GREETS ]----------------------------------------------------------------
 
   JOHAN KOTLINSKI .. wrote Little Sound Dj. All of this is a footnote to it.
-  GMOBEN ........... lsdj-decompiled, the MIT 9.4.0 symbol baseline ported here.
+  GMOBEN ........... the 9.4.0 baseline, and the answer about the compiler.
   MICHAEL HOPE ..... GBDK 2.95 and the release archive that kept it alive.
   SDCC ............. the compiler, including the parts I argued with.
   RGBDS ............ assembler and linker for the rebuild.
@@ -82,7 +82,7 @@
   BUILT WITH: Claude, Codex and Gemini wrote candidate C and tooling under
   supervision. Every accepted function passed the same byte-match gate.
 
-  A greet is thanks. It is not an endorsement by anyone named.
+  Independent project. Not affiliated with or endorsed by anyone named.
 
   ----------------------------------------------------------------------------
                           SOME ASSEMBLY WAS REQUIRED.

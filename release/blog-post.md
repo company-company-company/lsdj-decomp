@@ -20,7 +20,7 @@ Written out, it is 1,652 lines of C. Once it compiled to the same bytes as the R
 
 [lsdj-decomp](https://github.com/company-company-company/lsdj-decomp) is a decompilation of version 9.4.2. It contains 660 functions in C, 108,545 bytes of the program. You supply your own ROM. The build compiles the C with the same generation of compiler the original used (GBDK 2.95, SDCC 2.2.1), drops it into the rest of the program, and links a new ROM. `make compare` fails unless that ROM is identical to yours, byte for byte.
 
-The ROM is not in the repository and never will be. It is Kotlinski's work, he still sells it, and you should buy it from him.
+The ROM is not in the repository and never will be. It is Kotlinski's work, he still sells it, and you should buy it from him. This project is independent and is not affiliated with or endorsed by him.
 
 ## Why do this?
 
@@ -34,18 +34,20 @@ Every one of the 660 functions is compiled and compared against the ROM on each 
 
 I wanted to know whether that gap was my tooling. The project builds with a native rebuild of the 1990s compiler, so I ran the original Windows binary over all 660 functions with every pass switched off. It built 519 of them, and for all 519 it produced the same bytes as the rebuild. The rebuild is faithful.
 
-So the gap is real and it has two possible causes. Either the author's compiler was not quite this one, or his C was shaped differently from mine in those functions. The clearest symptom is register allocation: the ROM spills a freshly read byte to the stack where this compiler keeps it in a register, or picks B where this one picks C. I tried about thirty C variants of one 149-byte function to move a single spill. None did.
+So the gap is real, and it turned out someone had already explained it. [gmoben/lsdj-decompiled](https://github.com/gmoben/lsdj-decompiled), the 9.4.0 project this one started from, kept going after I branched off. Its [toolchain notes](https://github.com/gmoben/lsdj-decompiled/blob/master/docs/toolchain.md) show that Little Sound Dj was built with a modified GBDK: the same compiler, plus an optimisation that tracks what the accumulator holds and removes reloads, dead stores and jump trampolines that the stock compiler leaves in. Across the whole ROM the stock patterns almost never appear. No stock compiler can reproduce it.
+
+That project models the author's compiler with one uniform rule set and reports every C function matching in 9.4.0. Mine reaches the same bytes with passes chosen per function, which is the weaker way to do it. I spent an afternoon trying thirty C variants of one 149-byte function to move a single register spill before I read their notes. Read the notes first.
 
 ## What is not done?
 
 - The rest of the ROM is still labelled assembly and data. I have not audited how much of that is code that could become C, so I am not giving a percentage.
-- 340 functions need lowering passes, as above. Finding the compiler or the C that removes them is the main open problem.
+- 340 functions need lowering passes chosen per function. Replacing those with a single model of the author's compiler, as upstream did, is the next job.
 - 7,545 symbol names were inherited from a disassembly of 9.4.0. Their addresses are verified against 9.4.2. Their meanings are not all re-checked.
 - The build is validated on arm64 macOS only.
 
 ## Who did what?
 
-The symbol baseline comes from [gmoben/lsdj-decompiled](https://github.com/gmoben/lsdj-decompiled), an MIT-licensed disassembly of 9.4.0. The compiler is Michael Hope's GBDK 2.95 release, rebuilt natively with a small patch. The assembler and linker are RGBDS.
+The symbol baseline comes from [gmoben/lsdj-decompiled](https://github.com/gmoben/lsdj-decompiled), an MIT-licensed disassembly of 9.4.0, and so does the explanation of the compiler. If you want the most complete picture of how Little Sound Dj is built, start there. The compiler is Michael Hope's GBDK 2.95 release, rebuilt natively with a small patch. The assembler and linker are RGBDS.
 
 Most candidate C and much of the tooling was written by coding agents (Claude, Codex and Gemini) working against the byte-match gate. The gate is what made that workable: a function either reproduces the ROM or it is not accepted, so an agent's confidence does not count for anything.
 
@@ -59,6 +61,6 @@ bash tools/toolchain/build_native295.sh
 make compare
 ```
 
-If you know which compiler build Little Sound Dj is made with, or you want to take a run at one of the 340, come and talk on [Discord](https://discord.companycompany.company).
+If you want to help move the 340 onto a single compiler model, come and talk on [Discord](https://discord.companycompany.company).
 
 [Read the release NFO](/lsdj-decomp/lsdj-decomp.nfo).

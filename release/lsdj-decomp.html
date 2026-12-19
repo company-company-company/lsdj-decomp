@@ -73,14 +73,14 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
 <span class="go">   *</span> Names inherited from 9.4.0 are address-checked. Their meanings are
      not all re-checked against 9.4.2 behaviour.
 
-<span class="go">   *</span> The original Windows compiler agrees with the rebuilt one on all 519
-     functions it built, so the 340 are not a tooling fault. Either the
-     author&#x27;s compiler differed or his C did. That is the open problem.
+<span class="go">   *</span> The 340 need passes because LSDj&#x27;s compiler was a modified GBDK that
+     tracked the accumulator. gmoben&#x27;s project worked that out and models
+     it with one rule set. Ours still picks passes per function. Next job.
 
   <span class="co">--[</span> <span class="go">GREETS</span> <span class="co">]----------------------------------------------------------------</span>
 
 <span class="cy">  JOHAN KOTLINSKI ..</span> wrote Little Sound Dj. All of this is a footnote to it.
-<span class="cy">  GMOBEN ...........</span> lsdj-decompiled, the MIT 9.4.0 symbol baseline ported here.
+<span class="cy">  GMOBEN ...........</span> the 9.4.0 baseline, and the answer about the compiler.
 <span class="cy">  MICHAEL HOPE .....</span> GBDK 2.95 and the release archive that kept it alive.
 <span class="cy">  SDCC .............</span> the compiler, including the parts I argued with.
 <span class="cy">  RGBDS ............</span> assembler and linker for the rebuild.
@@ -88,7 +88,7 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
   BUILT WITH: Claude, Codex and Gemini wrote candidate C and tooling under
   supervision. Every accepted function passed the same byte-match gate.
 
-  A greet is thanks. It is not an endorsement by anyone named.
+  Independent project. Not affiliated with or endorsed by anyone named.
 
 <span class="co">  ----------------------------------------------------------------------------</span>
 <span class="go">                          SOME ASSEMBLY WAS REQUIRED.</span>

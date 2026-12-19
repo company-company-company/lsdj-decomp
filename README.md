@@ -2,6 +2,9 @@
 
 A byte-matching decompilation of Little Sound Dj 9.4.2 for Game Boy.
 
+This is an independent project. It is not affiliated with or endorsed by
+Johan Kotlinski, the author of Little Sound Dj.
+
 The tracked source is the work that cannot be recovered mechanically from the
 ROM: symbol maps, semantic constants, data/code boundaries, tooling, and
 documentation. Generated assembly stays out of Git. Given the owner's local
@@ -43,6 +46,13 @@ Community: https://discord.companycompany.company
   below. Measured 2026-12-18 with every pass switched off. The original
   Windows compiler built 519 of the 660 in that run and produced the same
   bytes as the native rebuild for all 519.)
+- Why passes are needed: the upstream project
+  [`gmoben/lsdj-decompiled`](https://github.com/gmoben/lsdj-decompiled) found
+  that LSDj was built with a GBDK 2.95 whose compiler tracked the accumulator
+  and removed reloads, dead stores and jump trampolines that stock SDCC 2.2.1
+  leaves in. No stock compiler reproduces the ROM. Upstream models that
+  compiler with one uniform rule set; this repository still selects passes per
+  function, and moving to the uniform model is the current work.
 - Reachability: the existing **100.0% label-seeded trace statistic is not
   a completion measure**; it also seeds data labels, so its code/data
   denominator still needs an audit.
