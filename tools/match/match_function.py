@@ -1,246 +1,49 @@
 #!/usr/bin/env python3
-"""Compile one C function with SDCC 2.2.1 and compare its bytes with the ROM."""
+"""Compile one C function with LSDj's compiler model and compare its bytes with the ROM."""
 from __future__ import annotations
 
 import argparse
 import os
 import re
 import shutil
-import subprocess
-import sys
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from store_literals import fold_constant_stores
-from private_reloads import fold_private_reloads
-from register_layout import fold_register_layout
-from branch_patterns import fold_conditional_trampolines, fold_unsigned_word_limits
-from hl_reloads import fold_conditional_hl_reloads
-from a_reloads import (fold_conditional_a_reloads, fold_local_reloads,
-                       fold_zero_test_reloads, fold_store_zero_tests, fold_stack_register_tests,
-                       fold_adjacent_stack_decrements, fold_stack_call_saves,
-                       fold_dead_byte_reloads, fold_stack_hram_reloads,
-                       fold_transfer_reloads, fold_wram_reloads, fold_dead_wram_stores,
-                       fold_guarded_hram_reloads, fold_indexed_hram_reloads,
-                       fold_indexed_stack_reloads,
-                       fold_register_reloads,
-                       fold_dead_saves, fold_stack_updates, fold_stack_forwards,
-                       fold_cleanup_reloads, fold_stack_index_reloads)
+import model
 
 ROOT = Path(__file__).resolve().parents[2]
-GBDK = Path(os.environ.get("GBDK_295", ROOT / "toolchain/gbdk-2.95"))
 NATIVE_GBDK = Path(os.environ.get("GBDK_295_NATIVE", ROOT / "toolchain/gbdk-2.95-source/sdcc"))
-PREFIX = Path(os.environ.get("WINEPREFIX", ROOT / "toolchain/.wine"))
+INCLUDE_DIRS = (ROOT / "vendor/lsdj-decompiled/c/include",)
 BANK_SIZE = 0x4000
-CROSSOVER = Path("/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine")
-
-
-def wine_command() -> str:
-    configured = os.environ.get("WINE_CMD")
-    if configured:
-        return configured
-    found = shutil.which("wine")
-    if found:
-        return found
-    if CROSSOVER.is_file():
-        return str(CROSSOVER)
-    raise SystemExit("error: Wine or CrossOver is required")
-
-
-def wine_env() -> dict[str, str]:
-    env = dict(os.environ)
-    env["WINEPREFIX"] = str(PREFIX)
-    env["WINEDEBUG"] = "-all"
-    overrides = env.get("WINEDLLOVERRIDES", "")
-    env["WINEDLLOVERRIDES"] = ";".join(filter(None, (overrides, "winedbg.exe=d")))
-    env["WINEPATH"] = "Z:" + str(GBDK / "bin").replace("/", "\\")
-    env["GBDKDIR"] = "Z:" + str(GBDK).replace("/", "\\") + "\\"
-    return env
-
-
-def run_exe(name: str, args: list[str], cwd: Path) -> None:
-    proc = subprocess.run(
-        [wine_command(), str(GBDK / "bin" / name), *args], cwd=cwd,
-        env=wine_env(), capture_output=True, text=True, errors="replace",
-    )
-    if proc.returncode:
-        sys.stderr.write(proc.stdout + proc.stderr)
-        raise SystemExit(proc.returncode)
-
-
-def run_native(name: str, args: list[str], cwd: Path) -> None:
-    proc = subprocess.run([str(NATIVE_GBDK / "bin" / name), *args], cwd=cwd,
-                          capture_output=True, text=True, errors="replace")
-    if proc.returncode:
-        sys.stderr.write(proc.stdout + proc.stderr)
-        raise SystemExit(proc.returncode)
 
 
 @contextmanager
-def compilation_workspace(capture_dir: Path | None = None, native: bool = False):
-    drive_c = ROOT / "build/native-temp" if native else PREFIX / "drive_c"
-    drive_c.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=drive_c, prefix="match-") as tmp:
+def compilation_workspace(capture_dir: Path | None = None):
+    base = ROOT / "build/native-temp"
+    base.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=base, prefix="match-") as tmp:
         work = Path(tmp)
         try:
             yield work
         finally:
             if capture_dir is not None:
                 capture_dir.mkdir(parents=True, exist_ok=True)
-                # Fixed compiler artifacts only; never copy runtime configuration.
-                for name in ('unit.c', 'unit.i', 'extra.peep', 'unit.asm', 'unit.lst', 'unit.o'):
-                    path = work / name
-                    if path.is_file():
-                        shutil.copyfile(path, capture_dir / name)
+                for name in ("unit.c", "unit.i", "unit.asm", "unit.lst", "unit.o"):
+                    if (work / name).is_file():
+                        shutil.copyfile(work / name, capture_dir / name)
 
 
-def rule_paths(root: Path, value) -> tuple[Path, ...]:
-    if isinstance(value, str):
-        value = [value]
-    if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
-        raise ValueError("expected peephole path or list of paths")
-    return tuple(root / v for v in value)
-
-
-def rule_bytes(paths) -> bytes:
-    return b"\n".join(path.read_bytes() for path in paths)
-
-
-def compile_listing(
-    c_path: Path, flags: list[str], driver: str, peep_file: Path | list[Path] | tuple[Path, ...] | None,
-    fold_stores: bool = False,
-    fold_branches: bool = False,
-    fold_hl: bool = False,
-    fold_a: bool = False,
-    fold_local: bool = False,
-    fold_zero_test: bool = False,
-    fold_dead_byte: bool = False,
-    fold_stack_hram: bool = False,
-    fold_transfer: bool = False,
-    fold_wram: bool = False,
-    fold_registers: bool = False,
-    drop_dead_saves: bool = False,
-    stack_updates: bool = False,
-    stack_forwards: bool = False,
-    cleanup_reloads: bool = False,
-    stack_index_reloads: bool = False,
-    dead_wram_stores: bool = False,
-    selective_register_reloads: bool = False,
-    selective_stack_forwards: bool = False,
-    guarded_hram_reloads: bool = False,
-    indexed_hram_reloads: bool = False,
-    indexed_stack_reloads: bool = False,
-    assignment_register_reloads: bool = False,
-    selective_zero_test_reloads: bool = False,
-    store_zero_tests: bool = False,
-    relative_skip_trampolines: bool = False,
-    adjacent_stack_decrements: bool = False,
-    stack_register_tests: bool = False,
-    stack_call_saves: bool = False,
-    unsigned_word_limits: bool = False,
-    register_layout: bool = False,
-    private_reloads: bool = False,
-    capture_dir: Path | None = None,
-    symbols: dict[str, int] | None = None,
-) -> tuple[str, str, str]:
-    if driver not in ('lcc', 'sdcc', 'native'):
-        raise ValueError('unknown compiler driver')
-    if stack_call_saves and driver != 'native':
-        raise ValueError('stack call saves require native preprocessed C')
-    if driver == 'native':
-        for name in ('sdcc', 'sdcpp', 'as-gbz80'):
-            if not (NATIVE_GBDK / 'bin' / name).is_file():
-                raise SystemExit('error: native GBDK 2.95 build missing: ' + name)
-    elif not (GBDK / "bin/sdcc.exe").is_file():
-        raise SystemExit("error: run tools/toolchain/fetch_gbdk295.sh first")
-    with compilation_workspace(capture_dir, native=driver == 'native') as work:
-        shutil.copyfile(c_path, work / "unit.c")
-        compiler_flags = list(flags)
-        if peep_file:
-            paths = [peep_file] if isinstance(peep_file, Path) else peep_file
-            (work / "extra.peep").write_bytes(rule_bytes(paths))
-            if driver == "lcc":
-                compiler_flags += ["-Wf--peep-file", "-Wfextra.peep"]
-            else:
-                compiler_flags += ["--peep-file", "extra.peep"]
-        transforms = [
-            (fold_stores, fold_constant_stores),
-            (fold_branches or relative_skip_trampolines, lambda asm: fold_conditional_trampolines(
-                asm, relative_skips_only=relative_skip_trampolines)),
-            (fold_hl, fold_conditional_hl_reloads),
-            (fold_a, lambda asm: fold_conditional_a_reloads(
-                asm, private_spills=bool(source) and not re.search(r'\b_*(?:volatile|asm)_*\b', source))),
-            (guarded_hram_reloads, lambda asm: fold_guarded_hram_reloads(asm, symbols or {})),
-            (indexed_hram_reloads, lambda asm: fold_indexed_hram_reloads(asm, symbols or {})),
-            (indexed_stack_reloads, lambda asm: fold_indexed_stack_reloads(asm, symbols or {})),
-            (fold_local, fold_local_reloads),
-            (cleanup_reloads, fold_cleanup_reloads),
-            (stack_index_reloads, fold_stack_index_reloads),
-            # All three passes can consume the same spilled zero test.
-            (stack_forwards or selective_stack_forwards,
-             lambda asm: fold_stack_forwards(asm, keep_compare_reads=selective_stack_forwards,
-                                             keep_indirect_tests=selective_zero_test_reloads)),
-            (stack_updates, lambda asm: fold_stack_updates(
-                asm, keep_indirect_tests=selective_zero_test_reloads)),
-            (fold_zero_test or selective_zero_test_reloads, lambda asm: fold_zero_test_reloads(
-                asm, keep_indirect_tests=selective_zero_test_reloads)),
-            (fold_dead_byte, fold_dead_byte_reloads),
-            (fold_stack_hram, lambda asm: fold_stack_hram_reloads(asm, symbols or {})),
-            (fold_transfer, fold_transfer_reloads),
-            (fold_wram, lambda asm: fold_wram_reloads(asm, symbols or {})),
-            (dead_wram_stores, lambda asm: fold_dead_wram_stores(asm, symbols or {})),
-            (fold_registers or selective_register_reloads or assignment_register_reloads,
-             lambda asm: fold_register_reloads(
-                 asm, keep_transfer_copies=selective_register_reloads,
-                 keep_assignment_copies=assignment_register_reloads)),
-            (store_zero_tests, lambda asm: fold_store_zero_tests(
-                asm, (symbols or {}) if fold_wram else {})),
-            (drop_dead_saves, fold_dead_saves),
-            (adjacent_stack_decrements, fold_adjacent_stack_decrements),
-            (stack_register_tests, fold_stack_register_tests),
-            (stack_call_saves, lambda asm: fold_stack_call_saves(asm, source)),
-            (unsigned_word_limits, lambda asm: fold_unsigned_word_limits(asm, symbols or {}, source)),
-            (register_layout, lambda asm: fold_register_layout(asm, source)),
-            (private_reloads, lambda asm: fold_private_reloads(asm, source, symbols or {})),
-        ]
-        passes = [transform for enabled, transform in transforms if enabled]
-        if driver == "lcc":
-            run_exe("lcc.exe", ["-S", "-o", "unit.asm", *compiler_flags, "unit.c"], work)
-            if not passes:
-                run_exe("lcc.exe", ["-Wa-l", "-c", "-o", "unit.o", *compiler_flags, "unit.c"], work)
-        elif driver == 'native':
-            run_native('sdcpp', ['-Wall', '-lang-c++', '-DSDCC=1',
-                       '-DSDCC_PORT=gbz80', '-DSDCC_PLAT=gb', '-DGB=1',
-                       '-DGAMEBOY=1', '-DINT_16_BITS', '-D__LCC__',
-                       'unit.c', 'unit.i'], work)
-            run_native('sdcc', ['-mgbz80', *compiler_flags, '--c1mode',
-                               'unit.i', 'unit.asm'], work)
-        else:
-            run_exe("sdcc.exe", ["-mgbz80", "-S", *compiler_flags, "unit.c"], work)
-        asm_path = work / "unit.asm"
-        source = ''
-        if driver == 'native' and (fold_a or stack_call_saves or unsigned_word_limits
-                                   or register_layout or private_reloads):
-            source = (work / 'unit.i').read_text()
-        for transform in passes:
-            asm_path.write_text(transform(asm_path.read_text()))
-        if driver != "lcc" or passes:
-            if driver == 'native':
-                # Compiler-generated runtime calls may lack .globl declarations.
-                # Keep them relocatable; function_bytes still requires a mapping.
-                run_native('as-gbz80', ['-g', '-l', '-o', 'unit.o', 'unit.asm'], work)
-            else:
-                run_exe("as-gbz80.exe", ["-l", "-o", "unit.o", "unit.asm"], work)
-        if not (work / "unit.asm").is_file():
-            raise SystemExit("error: sdcc produced no assembly")
-        if not (work / "unit.lst").is_file():
-            raise SystemExit("error: assembler produced no listing")
-        return (
-            (work / "unit.asm").read_text(errors="replace"),
-            (work / "unit.lst").read_text(errors="replace"),
-            (work / "unit.o").read_text(errors="replace"),
-        )
+def compile_listing(c_path: Path, func: str,
+                    capture_dir: Path | None = None) -> tuple[str, str, str]:
+    """Return (assembly, listing, object) for one function of a C source."""
+    bin_dir = NATIVE_GBDK / "bin"
+    for name in ("sdcc", "sdcpp", "as-gbz80"):
+        if not (bin_dir / name).is_file():
+            raise SystemExit("error: compiler build missing: " + name
+                             + " (run tools/toolchain/build_native295.sh)")
+    with compilation_workspace(capture_dir) as work:
+        return model.compile_function(work, bin_dir, c_path, func, INCLUDE_DIRS)
 
 
 def label_addr(listing: str, name: str) -> int | None:
@@ -443,77 +246,6 @@ def main() -> None:
     parser.add_argument(
         "--expect", help="require this whitespace-separated hexadecimal byte sequence",
     )
-    parser.add_argument("--flag", action="append", default=[], help="additional SDCC option; repeatable")
-    parser.add_argument(
-        "--driver", choices=("sdcc", "lcc", "native"), default="sdcc",
-        help="compiler driver (lcc supplies the full GBDK build pipeline)",
-    )
-    parser.add_argument("--fold-dead-byte-reloads", action="store_true",
-                        help="load A directly when both comparison paths overwrite the temporary")
-    parser.add_argument("--fold-stack-hram-reloads", action="store_true",
-                        help="reuse stack reads across stores to resolved HRAM symbols")
-    parser.add_argument("--fold-transfer-reloads", action="store_true",
-                        help="reuse saved registers, DE bases and stack bytes across byte transfers")
-    parser.add_argument("--fold-guarded-hram-reloads", action="store_true",
-                        help="reuse HRAM reads after comparisons only if HRAM variables "
-                             "in the unit are nonvolatile and interrupt-private")
-    parser.add_argument("--fold-indexed-hram-reloads", action="store_true",
-                        help="reuse nonvolatile interrupt-private HRAM indices across "
-                             "private stack spills disjoint from HRAM variables")
-    parser.add_argument("--fold-indexed-stack-reloads", action="store_true",
-                        help="reuse private nonvolatile stack bytes across indexed fixed WRAM stores")
-    parser.add_argument("--fold-wram-reloads", action="store_true",
-                        help="reuse register values after stores and tests only if all fixed WRAM symbols "
-                             "in the unit are nonvolatile and interrupt-private")
-    parser.add_argument("--fold-dead-wram-stores", action="store_true",
-                        help="drop overwritten sums only for nonvolatile, interrupt-private fixed WRAM")
-    parser.add_argument("--fold-register-reloads", action="store_true",
-                        help="reuse byte literals and register copies in straight-line code")
-    parser.add_argument("--fold-selective-register-reloads", action="store_true",
-                        help="fold register reloads but keep A copies around indirect transfers")
-    parser.add_argument("--fold-assignment-register-reloads", action="store_true",
-                        help="fold register reloads but keep A staging for stores followed by a copy to E")
-    parser.add_argument("--fold-dead-saves", action="store_true",
-                        help="drop dead B/C saves and immediately overwritten accumulator results")
-    parser.add_argument("--fold-local-reloads", action="store_true")
-    parser.add_argument("--fold-cleanup-reloads", action="store_true",
-                        help="forward private nonvolatile stack bytes after argument cleanup")
-    parser.add_argument("--fold-stack-index-reloads", action="store_true",
-                        help="reuse a private nonvolatile stack spill in A after DE setup")
-    parser.add_argument("--fold-stack-forwards", action="store_true",
-                        help="forward fresh private nonvolatile stack stores without pruning writes")
-    parser.add_argument("--fold-selective-stack-forwards", action="store_true",
-                        help="forward private nonvolatile stack spills but keep A rereads before immediate CP")
-    parser.add_argument("--fold-stack-updates", action="store_true",
-                        help="forward and prune stores to private nonvolatile stack slots")
-    parser.add_argument("--fold-zero-test-reloads", action="store_true")
-    parser.add_argument("--fold-selective-zero-test-reloads", action="store_true",
-                        help="fold zero tests but retain stack tests of freshly spilled indirect reads")
-    parser.add_argument("--fold-store-zero-tests", action="store_true",
-                        help="reuse saved bytes in zero tests after stores. With --fold-wram-reloads "
-                             "require fixed WRAM to remain accessible and private across pointer stores")
-    parser.add_argument("--peep-file", action="append", type=Path, help="additional SDCC peephole rules")
-    parser.add_argument("--fold-constant-stores", action="store_true",
-                        help="reuse literal A values across straight-line DE stores")
-    parser.add_argument("--fold-conditional-trampolines", action="store_true",
-                        help="thread compiler-local conditional and word-comparison trampolines")
-    parser.add_argument("--fold-relative-skip-trampolines", action="store_true",
-                        help="thread only trampolines skipped by JR, retaining JP skips")
-    parser.add_argument("--fold-adjacent-stack-decrements", action="store_true",
-                        help="combine a stack store and decrement of the next byte")
-    parser.add_argument("--fold-stack-register-tests", action="store_true",
-                        help="test registers just spilled to private nonvolatile stack slots")
-    parser.add_argument("--fold-stack-call-saves", action="store_true",
-                        help="remove dead copies in native SDCC stack-ABI C functions")
-    parser.add_argument("--fold-private-reloads", action="store_true")
-    parser.add_argument("--fold-register-layout", action="store_true")
-    parser.add_argument("--fold-unsigned-word-limits", action="store_true",
-                        help="use ADD HL for unsigned register or fixed WRAM limits "
-                             "when both paths discard the changed state")
-    parser.add_argument("--fold-conditional-hl-reloads", action="store_true",
-                        help="remove unchanged HL reloads after conditional comparisons")
-    parser.add_argument("--fold-conditional-a-reloads", action="store_true",
-                        help="remove unchanged register-to-A copies after comparisons")
     parser.add_argument(
         "--output-inc", type=Path,
         help="write verified compiled bytes as a generated RGBDS include",
@@ -534,22 +266,7 @@ def main() -> None:
     symbol_names = [name for name, _ in args.symbol]
     if len(symbol_names) != len(set(symbol_names)):
         parser.error("duplicate --symbol name")
-    assembly, listing, rel = compile_listing(
-        args.c, args.flag, args.driver, args.peep_file, args.fold_constant_stores,
-        args.fold_conditional_trampolines, args.fold_conditional_hl_reloads,
-        args.fold_conditional_a_reloads, args.fold_local_reloads,
-        args.fold_zero_test_reloads, args.fold_dead_byte_reloads,
-        args.fold_stack_hram_reloads, args.fold_transfer_reloads, args.fold_wram_reloads,
-        args.fold_register_reloads, args.fold_dead_saves, args.fold_stack_updates,
-        args.fold_stack_forwards, args.fold_cleanup_reloads, args.fold_stack_index_reloads,
-        args.fold_dead_wram_stores, args.fold_selective_register_reloads,
-        args.fold_selective_stack_forwards, args.fold_guarded_hram_reloads,
-        args.fold_indexed_hram_reloads, args.fold_indexed_stack_reloads,
-        args.fold_assignment_register_reloads, args.fold_selective_zero_test_reloads,
-        args.fold_store_zero_tests, args.fold_relative_skip_trampolines,
-        args.fold_adjacent_stack_decrements, args.fold_stack_register_tests,
-        args.fold_stack_call_saves, args.fold_unsigned_word_limits, args.fold_register_layout, args.fold_private_reloads,
-        symbols=dict(args.symbol))
+    assembly, listing, rel = compile_listing(args.c, args.func)
     start, _ = function_bounds(listing, args.func)
     target_address = (logical_address(args.offset) if args.offset is not None else args.address)
     area_base = (target_address - start if target_address is not None else

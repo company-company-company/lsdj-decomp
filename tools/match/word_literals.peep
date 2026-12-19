@@ -1,7 +1,0 @@
-// Load the same relocated word directly into BC. Neither form affects flags.
-replace {
-ld c,#<%1
-ld b,#>%1
-} by {
-ld bc,#%1
-}

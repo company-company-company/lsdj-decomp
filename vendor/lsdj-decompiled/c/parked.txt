@@ -1,0 +1,3 @@
+# Matching C tried and set aside: NAME $BB:$AAAA -- what differs from the ROM (tools/match/update_counts.py
+# renders this into docs/toolchain.md). Remove a line when the function matches. Keep the closest
+# attempt as c/parked/NAME.c (make match only compiles c/bankNN/): scratch dirs get wiped.

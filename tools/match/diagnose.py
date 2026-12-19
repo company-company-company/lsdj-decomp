@@ -16,8 +16,7 @@ import sys
 import tempfile
 
 from match_function import (ROOT, compile_listing, function_bounds, function_bytes,
-                            logical_address, rule_bytes, rule_paths)
-from verify_manifest import TRANSFORMS
+                            logical_address)
 
 sys.path.insert(0, str(ROOT / 'tools'))
 from disasm import disassemble
@@ -91,10 +90,6 @@ def main():
         parser.error('function must appear exactly once in the selected manifest')
     entry = selected[0]
     source = ROOT / entry['source']
-    peep = rule_paths(ROOT, entry.get('peephole', []))
-    driver = entry.get('driver', 'lcc')
-    if driver not in ('lcc', 'sdcc', 'native'):
-        parser.error('unknown compiler driver')
     offset, size = int(str(entry['offset']), 0), int(entry['size'])
     rom = args.rom.read_bytes()
     if offset < 0 or size <= 0 or offset + size > len(rom):
@@ -104,17 +99,13 @@ def main():
     output = Path(tempfile.mkdtemp(prefix=args.function + '-', dir=output_root))
     metadata = dict(entry, base=logical_address(offset),
                     source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-                    peep_sha256=hashlib.sha256(rule_bytes(peep)).hexdigest() if peep else None,
                     rom_sha256=hashlib.sha256(rom).hexdigest())
     (output / 'diagnostic.json').write_text(json.dumps(metadata, indent=2) + '\n')
     print('Diagnostic artifacts:', output, flush=True)
     symbols = {key: int(str(value), 0) for key, value in entry.get('symbols', {}).items()}
-    asm, listing, rel = compile_listing(source, entry.get('flags', []), driver, peep,
-                        *(bool(entry.get(key, False)) for key in TRANSFORMS), capture_dir=output,
-                        symbols=symbols)
+    asm, listing, rel = compile_listing(source, args.function, capture_dir=output)
     if (hashlib.sha256(source.read_bytes()).hexdigest() != metadata['source_sha256']
-            or hashlib.sha256((output / 'unit.c').read_bytes()).hexdigest() != metadata['source_sha256']
-            or (peep and hashlib.sha256(rule_bytes(peep)).hexdigest() != metadata['peep_sha256'])):
+            or hashlib.sha256((output / 'unit.c').read_bytes()).hexdigest() != metadata['source_sha256']):
         raise SystemExit('Inputs changed during diagnosis; artifacts retained but result rejected.')
     start, _ = function_bounds(listing, args.function)
     actual = function_bytes(listing, args.function, rel, logical_address(offset) - start, symbols)

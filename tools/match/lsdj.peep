@@ -1,33 +1,1367 @@
-replace {
-ld c,a
-ld a,c
-and a,%1
+replace restart {
+	or	a,%1
+	or	a,a
 } by {
-and a,%1
+	or	a,%1
+}
+replace restart {
+	ld	%1,a
+	xor	a,a
+	or	a,%1
+} by {
+	ld	%1,a
+	or	a,%1
+} if operandIsReg %1
+replace restart {
+	ld	a,(bc)
+	ld	b,a
+	ld	a,b
+} by {
+	ld	a,(bc)
+	ld	b,a
+	LD	a,b
+}
+replace restart {
+	ld	a,(bc)
+	ld	c,a
+	ld	a,c
+} by {
+	ld	a,(bc)
+	ld	c,a
+	LD	a,c
+}
+replace restart {
+	ld	a,(de)
+	ld	d,a
+	ld	a,d
+} by {
+	ld	a,(de)
+	ld	d,a
+	LD	a,d
+}
+replace restart {
+	ld	a,(de)
+	ld	e,a
+	ld	a,e
+} by {
+	ld	a,(de)
+	ld	e,a
+	LD	a,e
+}
+replace restart {
+	ld	b,a
+	ld	a,b
+} by {
+	ld	b,a
+}
+replace restart {
+	ld	c,a
+	ld	a,c
+} by {
+	ld	c,a
+}
+replace restart {
+	ld	d,a
+	ld	a,d
+} by {
+	ld	d,a
+}
+replace restart {
+	ld	e,a
+	ld	a,e
+} by {
+	ld	e,a
+}
+replace restart {
+	ld	h,a
+	ld	a,h
+} by {
+	ld	h,a
+}
+replace restart {
+	ld	l,a
+	ld	a,l
+} by {
+	ld	l,a
+}
+replace restart {
+	%1	a,#%2
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	%1	a,#%2
+	ld	(hl),a
+}
+replace restart {
+	%1	a
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	%1	a
+	ld	(hl),a
+}
+replace restart {
+	%1	a,a
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	%1	a,a
+	ld	(hl),a
+}
+replace restart {
+	ld	(hl),a
+	ld	a,(hl)
+	%1	a
+	%2	a
+	ld	(hl),a
+} by {
+	%1	a
+	%2	a
+	ld	(hl),a
+}
+replace restart {
+	ld	(hl),a
+	ld	a,(hl)
+	%1	a
+	ld	(hl),a
+} by {
+	%1	a
+	ld	(hl),a
+}
+replace restart {
+	ld	(hl),a
+	ld	a,(hl)
+	%1	a,#%2
+	ld	(hl),a
+} by {
+	%1	a,#%2
+	ld	(hl),a
+}
+replace restart {
+	ld	%1,a
+	%2	a
+	ld	%1,a
+} by {
+	%2	a
+	ld	%1,a
+}
+replace restart {
+	ld	%1,a
+	%2	a
+	%3	a
+	ld	%1,a
+} by {
+	%2	a
+	%3	a
+	ld	%1,a
+}
+replace restart {
+	ld	%1,a
+	%2	a,a
+	ld	%1,a
+} by {
+	%2	a,a
+	ld	%1,a
+}
+replace restart {
+	ld	%1,a
+	%2	a,#%3
+	ld	%1,a
+} by {
+	%2	a,#%3
+	ld	%1,a
+}
+replace restart {
+	ld	a,%1
+	push	af
+	inc	sp
+	ld	a,%1
+} by {
+	ld	a,%1
+	push	af
+	inc	sp
+}
+// an sfr pushed twice is read once, like the loads above (SoundZPhrase's
+// SoundZRepeat(hSoundChannel, hSoundChannel); no reload after a push survives in the ROM)
+replace restart {
+	ldh	a,%1
+	push	af
+	inc	sp
+	ldh	a,%1
+} by {
+	ldh	a,%1
+	push	af
+	inc	sp
+}
+replace restart {
+	ld	a,%1
+	ldh	%2,a
+	ld	hl,%3
+	push	hl
+	ld	a,%1
+} by {
+	ld	a,%1
+	ldh	%2,a
+	ld	hl,%3
+	push	hl
+}
+replace restart {
+	ld	a,%1
+	ldh	%2,a
+	ld	hl,%3 + %4
+	push	hl
+	ld	a,%1
+} by {
+	ld	a,%1
+	ldh	%2,a
+	ld	hl,%3 + %4
+	push	hl
+}
+replace restart {
+	xor	a,a
+	lda	hl,%1
+	ld	a,#0x00
+} by {
+	xor	a,a
+	lda	hl,%1
+}
+replace restart {
+	ld	c,e
+	ld	e,c
+} by {
+	ld	c,e
+}
+replace restart {
+	ld	c,e
+	lda	sp,%1
+	ld	e,c
+} by {
+	ld	c,e
+	lda	sp,%1
+}
+replace restart {
+	jp	%1,%2
+	jr	%3
+%2:
+	jp	%4
+%3:
+} by {
+	jp	%1,%4
+%3:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+	cp	a,#%39
+	jp	%40,%41
+%42:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+	cp	a,#%39
+	jp	%40,%41
+%42:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+	cp	a,#%39
+	jp	%40,%41
+%42:
+	cp	a,#%43
+	jp	%44,%45
+%46:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+	cp	a,#%39
+	jp	%40,%41
+%42:
+	cp	a,#%43
+	jp	%44,%45
+%46:
+}
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+	cp	a,#%39
+	jp	%40,%41
+%42:
+	cp	a,#%43
+	jp	%44,%45
+%46:
+	cp	a,#%47
+	jp	%48,%49
+%50:
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%5
+	jp	%3,%4
+%6:
+	cp	a,#%7
+	jp	%8,%9
+%10:
+	cp	a,#%11
+	jp	%12,%13
+%14:
+	cp	a,#%15
+	jp	%16,%17
+%18:
+	cp	a,#%19
+	jp	%20,%21
+%22:
+	cp	a,#%23
+	jp	%24,%25
+%26:
+	cp	a,#%27
+	jp	%28,%29
+%30:
+	cp	a,#%31
+	jp	%32,%33
+%34:
+	cp	a,#%35
+	jp	%36,%37
+%38:
+	cp	a,#%39
+	jp	%40,%41
+%42:
+	cp	a,#%43
+	jp	%44,%45
+%46:
+	cp	a,#%47
+	jp	%48,%49
+%50:
+}
+replace restart {
+	ld	a,%1
+	bit	%2,a
+	jp	%3,%4
+	ld	a,%1
+} by {
+	ld	a,%1
+	bit	%2,a
+	jp	%3,%4
+}
+// A constant stored to the byte just tested with `!=` reloads hl (the next
+// rule's drop does not apply): ProcessInput's `if (wLiveStartColumn != 0xFF) {
+// wLiveStartColumn = 0xFF;`, the ROM's only such store after a compare; the
+// `inc (hl)` / `dec (hl)` after one (5 sites) keep hl. Dropping the dead
+// label keeps the next rule off.
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%3
+	jp	z,%4
+%5:
+	ld	hl,#%1 + %2
+	ld	(hl),#%6
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%3
+	jp	z,%4
+	ld	hl,#%1 + %2
+	ld	(hl),#%6
+} if labelRefCount %5 0
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%3
+	jp	z,%4
+%5:
+	ld	hl,#%1 + %2
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	a,#%3
+	jp	z,%4
+%5:
+} if labelRefCount %5 0
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	%3
+	jp	z,%4
+%5:
+	ld	hl,#%1 + %2
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	cp	%3
+	jp	z,%4
+%5:
+} if labelRefCount %5 0
+replace restart {
+	xor	a,a
+	ld	a,#0x00
+} by {
+	xor	a,a
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),b
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),b
+	ld	a,b
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),c
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),c
+	ld	a,c
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),d
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),d
+	ld	a,d
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),e
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),e
+	ld	a,e
+}
+replace restart {
+	ld	a,%1
+	cp	a,#%2
+	jp	%3,%4
+	xor	a,a
+	or	a,%1
+} by {
+	ld	a,%1
+	cp	a,#%2
+	jp	%3,%4
+	or	a,%1
+}
+replace restart {
+	rla
+	sbc	a,a
+	ld	%1,a
+	ld	a,%2
+	and	a,#%3
+} by {
+	rla
+	sbc	a,a
+	ld	a,%2
+	and	a,#%3
+}
+replace restart {
+	ld	a,%1
+	cp	#%2
+	jp	%3,%4
+	xor	a,a
+	or	a,%1
+} by {
+	ld	a,%1
+	cp	#%2
+	jp	%3,%4
+	or	a,%1
+}
+replace restart {
+	and	a,#%1
+	ld	%2,a
+	or	a,a
+	jp	nz,%3
+} by {
+	and	a,#%1
+	jp	nz,%3
+}
+replace restart {
+	ld	b,#%1
+	ld	b,%2
+} by {
+	ld	b,%2
+}
+replace restart {
+	ld	c,#%1
+	ld	c,%2
+} by {
+	ld	c,%2
+}
+replace restart {
+	ld	d,#%1
+	ld	d,%2
+} by {
+	ld	d,%2
+}
+replace restart {
+	ld	e,#%1
+	ld	e,%2
+} by {
+	ld	e,%2
+}
+replace restart {
+	or	a,%1
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	or	a,%1
+	ld	(hl),a
+}
+replace restart {
+	and	a,%1
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	and	a,%1
+	ld	(hl),a
+}
+replace restart {
+	xor	a,%1
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	xor	a,%1
+	ld	(hl),a
+}
+replace restart {
+	add	a,%1
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	add	a,%1
+	ld	(hl),a
+}
+replace restart {
+	sub	a,%1
+	ld	(hl),a
+	ld	a,(hl)
+} by {
+	sub	a,%1
+	ld	(hl),a
+}
+replace restart {
+	ld	(hl),a
+	ld	de,#%1
+	ld	l,(hl)
+} by {
+	ld	(hl),a
+	ld	de,#%1
+	ld	l,a
+}
+replace restart {
+	ld	(hl),a
+	ld	de,#%1 + %2
+	ld	l,(hl)
+} by {
+	ld	(hl),a
+	ld	de,#%1 + %2
+	ld	l,a
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),b
+	lda	sp,%2(sp)
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),b
+	lda	sp,%2(sp)
+	ld	a,b
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),c
+	lda	sp,%2(sp)
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),c
+	lda	sp,%2(sp)
+	ld	a,c
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),d
+	lda	sp,%2(sp)
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),d
+	lda	sp,%2(sp)
+	ld	a,d
+}
+replace restart {
+	lda	hl,%1(sp)
+	ld	(hl),e
+	lda	sp,%2(sp)
+	ld	a,(hl)
+} by {
+	lda	hl,%1(sp)
+	ld	(hl),e
+	lda	sp,%2(sp)
+	ld	a,e
+}
+replace restart {
+	jr	%1,%2
+	jr	%3
+%2:
+	jp	%4
+%3:
+} by {
+	jp	%1,%4
+%3:
+}
+replace restart {
+	xor	a,a
+	ld	hl,#%1 + %2
+	or	a,(hl)
+	jp	%3,%4
+%5:
+	ld	hl,#%1 + %2
+} by {
+	xor	a,a
+	ld	hl,#%1 + %2
+	or	a,(hl)
+	jp	%3,%4
+%5:
+} if labelRefCount %5 0
+replace restart {
+	xor	a,a
+	ld	hl,#%1 + %2
+	or	a,(hl)
+	jp	%3,%4
+	ld	hl,#%1 + %2
+} by {
+	xor	a,a
+	ld	hl,#%1 + %2
+	or	a,(hl)
+	jp	%3,%4
 }
 
+// hl copied into a pair and straight back: the reload is dropped (0 in the
+// ROM's compiled code; FileReadCompressedBlock pushes hl right after the copy)
 replace {
-ld c,a
-ld a,c
-add a,%1
+	ld	%1,l
+	ld	%2,h
+	ld	l,%1
+	ld	h,%2
 } by {
-add a,%1
+	ld	%1,l
+	ld	%2,h
 }
 
+// genXor stores a literal-left result twice (`ld (hl),a; ld (hl),a`); the ROM
+// never has the pair (WriteSynthWaveColumn)
 replace {
-ld b,a
-ld a,b
-add a,%1
+	ld	(hl),a
+	ld	(hl),a
 } by {
-add a,%1
+	ld	(hl),a
 }
 
-replace {
-cp #0x20
-jp nc,%1
-ld c,(hl)
+// SDCC's MOVA after reading an sfr for a compare (`ldh a,(_X); ld a,a`): the
+// ROM's code never has `ld a,a` (its one occurrence is palette data; main)
+replace restart {
+	ld	a,a
 } by {
-cp #0x20
-jp nc,%1
-ld c,a
+}
+
+// a literal loaded into a and overwritten by an sfr read at once: genCmp's
+// `x > n` with an sfr x (`xor a,a; ld a,#n; ldh a,(_x); sbc a,a`, the switch
+// bound in Command_E_NoteOn); the ROM never loads a twice in a row
+replace restart {
+	ld	a,#%1
+	ldh	a,%2
+} by {
+	ldh	a,%2
+}
+
+// a load into a that the next stack read overwrites unread: SDCC's gencjneshort
+// fetches a stack right operand into a over an a-packed left (`ld a,(de)`, then
+// `cp a,a`); the ROM never has `ld a,X; ld hl,...; ld a,(hl)` (FreeUnusedInstruments'
+// wColumnInstrument test; CheckRomChecksum's `(sum & 0xFF) == lo`, `ld a,c`)
+replace restart {
+	ld	a,%1
+	lda	hl,%2
+	ld	a,(hl)
+} by {
+	lda	hl,%2
+	ld	a,(hl)
+}
+// genAnd's `if (!(x & n))` (jmpTrueOrFalse's IC_TRUE trampoline): the ROM
+// folds it into one jump; no `and a,n; jr nz,L; jp M; L: jp X; M:` is left
+// (DrawPhraseScreen's `note & 0xF0`; the one unfolded trampoline in the ROM
+// follows a `cp (hl)`, CloneInstrumentTable)
+replace restart {
+	and	a,%1
+	jr	nz,%2
+	jp	%3
+%2:
+	jp	%4
+%3:
+} by {
+	and	a,%1
+	jp	nz,%4
+%3:
+}
+// the `x != 0` test of a global (genCmpEq: `ld a,(hl); or a,a; jp z`) keeps
+// hl like the `cp` forms above: the ROM never reloads after it (0 sites); its
+// one compiled site keeps it (ProjectScreenInput's `wSyncMode != 0` before
+// `wSyncMode--`; the other 2 are hand-written asm: tools/match/rom_grep.py)
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%5:
+	ld	hl,#%1 + %2
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+%5:
+} if labelRefCount %5 0
+replace restart {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
+	ld	hl,#%1 + %2
+} by {
+	ld	hl,#%1 + %2
+	ld	a,(hl)
+	or	a,a
+	jp	%3,%4
 }

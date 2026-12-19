@@ -69,6 +69,35 @@ index ab71ece..9edbded 100644
  {
     return(1);
  }
+diff --git a/sdcc/src/SDCC.y b/sdcc/src/SDCC.y
+index a73224e..57d44bc 100644
+--- a/sdcc/src/SDCC.y
++++ b/sdcc/src/SDCC.y
+@@ -1084,7 +1084,7 @@ statement
+    | jump_statement
+    | INLINEASM  ';'      {
+                             ast *ex = newNode(INLINEASM,NULL,NULL);
+-			    ALLOC_ATOMIC(ex->values.inlineasm,strlen($1));
++			    ALLOC_ATOMIC(ex->values.inlineasm,strlen($1)+1);
+ 			    strcpy(ex->values.inlineasm,$1);			    
+ 			    $$ = ex;
+                          }   
+diff --git a/sdcc/src/SDCCbitv.c b/sdcc/src/SDCCbitv.c
+index c75f738..62acdc7 100644
+--- a/sdcc/src/SDCCbitv.c
++++ b/sdcc/src/SDCCbitv.c
+@@ -63,9 +63,10 @@ bitVect *bitVectResize (bitVect *bvp, int size)
+ 	return bvp;
+     }
+ 
++    bvp->vect = GC_realloc(bvp->vect, bSize);
++    memset(bvp->vect + bvp->bSize, 0, bSize - bvp->bSize);
+     bvp->size = size;
+     bvp->bSize= bSize;
+-    bvp->vect = GC_realloc(bvp->vect, bSize);
+     return bvp;
+ }
+ 
 diff --git a/sdcc/src/SDCCglobl.h b/sdcc/src/SDCCglobl.h
 index 000722f..506a2fb 100644
 --- a/sdcc/src/SDCCglobl.h
@@ -113,6 +142,49 @@ index 2d85363..fb67029 100644
  #define GC_free free
  #define GC_realloc realloc
  #define GC_malloc_atomic malloc
+diff --git a/sdcc/src/SDCCicode.c b/sdcc/src/SDCCicode.c
+index 287379a..92e7454 100644
+--- a/sdcc/src/SDCCicode.c
++++ b/sdcc/src/SDCCicode.c
+@@ -2206,6 +2206,15 @@ operand *geniCodeConditional (ast *tree)
+ /*-----------------------------------------------------------------*/
+ /* geniCodeAssign - generate code for assignment                   */
+ /*-----------------------------------------------------------------*/
++/* LSDj's compiler (tools/toolchain/build_sdcc221.sh): is `right` the
++   result of the function call just generated? */
++static int isFreshCallResult (operand *right)
++{
++    iCode *lic = iCodeChain ? iCodeChain->item : NULL;
++    return IS_ITEMP(right) && lic && lic->op == CALL &&
++	IC_RESULT(lic) && IC_RESULT(lic)->key == right->key;
++}
++
+ operand *geniCodeAssign (operand *left, operand *right, int nosupdate)
+ {
+     iCode *ic ;
+@@ -2248,7 +2257,8 @@ operand *geniCodeAssign (operand *left, operand *right, int nosupdate)
+        and folks have published mountains of paper on it */
+     if (IS_TRUE_SYMOP(left) && 
+ 	!isOperandVolatile(left,FALSE) &&
+-	isOperandGlobal(left)) {
++	isOperandGlobal(left) &&
++	!isFreshCallResult(right)) {      /* LSDj's compiler: no SSA copy of a call's result */
+ 	symbol *sym = NULL;
+ 
+ 	if (IS_TRUE_SYMOP(right))
+diff --git a/sdcc/src/SDCCpeeph.c b/sdcc/src/SDCCpeeph.c
+index 2a0ed06..52511fc 100644
+--- a/sdcc/src/SDCCpeeph.c
++++ b/sdcc/src/SDCCpeeph.c
+@@ -155,7 +155,7 @@ void printLine (lineNode *head, FILE *of)
+ 
+     while (head) {
+ 	/* don't indent comments & labels */
+-	if (head->line && 
++	if (head->line && *head->line &&
+ 	    ( *head->line == ';' ||
+ 	      head->line[strlen(head->line)-1] == ':'))
+ 	    fprintf(of,"%s\n",head->line);
 diff --git a/sdcc/src/SDCCset.h b/sdcc/src/SDCCset.h
 index f236b57..0e9a77e 100644
 --- a/sdcc/src/SDCCset.h
@@ -126,6 +198,41 @@ index f236b57..0e9a77e 100644
  #define GC_free free
  #define GC_realloc realloc
  
+diff --git a/sdcc/src/SDCCsymt.c b/sdcc/src/SDCCsymt.c
+index c2addb5..0676589 100644
+--- a/sdcc/src/SDCCsymt.c
++++ b/sdcc/src/SDCCsymt.c
+@@ -1983,3 +1983,11 @@ void initCSupport ()
+ 	}
+     }
+ }
++
++#include <stdlib.h>
++int lsdjNonbankedDefault(void)
++{
++    static int v = -1;
++    if (v < 0) { const char *e = getenv("LSDJ_NONBANKED"); v = (e && *e == '1') ? 1 : 0; }
++    return v;
++}
+diff --git a/sdcc/src/SDCCsymt.h b/sdcc/src/SDCCsymt.h
+index ad908cf..a9aac98 100644
+--- a/sdcc/src/SDCCsymt.h
++++ b/sdcc/src/SDCCsymt.h
+@@ -326,9 +326,12 @@ typedef struct symbol {
+ #define IS_LITERAL(x)   (IS_SPEC(x)  && x->select.s.sclass == S_LITERAL)
+ #define IS_ISR(x)		(IS_SPEC(x)  && SPEC_INTRTN(x))
+ #define IS_REGPARM(x)   (IS_SPEC(x) && SPEC_REGPARM(x))
+-#define IS_NONBANKED(x)   (IS_SPEC(x) && SPEC_NONBANKED(x))
++/* LSDJ_NONBANKED=1: functions are nonbanked unless declared otherwise, as in
++   GBDK 2.95-2 and later. */
++extern int lsdjNonbankedDefault(void);
++#define IS_NONBANKED(x)   (IS_SPEC(x) && (SPEC_NONBANKED(x) || lsdjNonbankedDefault()))
+ /* Note that !IS_BANKED is not IS_NONBANKED */
+-#define IS_BANKED(x)	(IS_SPEC(x) && !SPEC_NONBANKED(x) && !SPEC_STAT(x))
++#define IS_BANKED(x)	(IS_SPEC(x) && !SPEC_NONBANKED(x) && !SPEC_STAT(x) && !lsdjNonbankedDefault())
+ 
+ /* forward declaration for the global vars */
+ extern bucket *SymbolTab[] ;
 diff --git a/sdcc/src/SDCCval.c b/sdcc/src/SDCCval.c
 index 69e9a53..6244ca0 100644
 --- a/sdcc/src/SDCCval.c
@@ -179,6 +286,89 @@ index 69e9a53..6244ca0 100644
  	    else
  		SPEC_CVAL(val->etype).v_int  = (int) fval;   
  	}
+diff --git a/sdcc/src/z80/ralloc.c b/sdcc/src/z80/ralloc.c
+index 90d6f6f..de34fc9 100644
+--- a/sdcc/src/z80/ralloc.c
++++ b/sdcc/src/z80/ralloc.c
+@@ -127,6 +127,28 @@ static void spillThis (symbol *);
+ 
+     @return 		Pointer to the newly allocated register.
+  */
++/* LSDj's compiler reproduced per function (tools/toolchain/build_sdcc221.sh):
++   LSDJ_ALLOC lists directives "Function:KIND=spec" separated by spaces or
++   commas; lsdjAlloc(kind, idx, spec) copies the idx-th spec of KIND for the
++   function being compiled and returns 1, or returns 0. */
++static int lsdjAlloc(const char *kind, int idx, char *spec, int specsz)
++{
++    const char *env = getenv("LSDJ_ALLOC");
++    char buf[2048]; char *tok, *save; int n = 0;
++    if (!env || !currFunc) return 0;
++    strncpy(buf, env, sizeof(buf) - 1); buf[sizeof(buf) - 1] = 0;
++    for (tok = strtok_r(buf, " ,", &save); tok; tok = strtok_r(NULL, " ,", &save)) {
++	char *colon = strchr(tok, ':'); char *eq;
++	if (!colon) continue;
++	eq = strchr(colon + 1, '=');
++	if (!eq) continue;
++	if ((int)(colon - tok) != (int)strlen(currFunc->name) || strncmp(tok, currFunc->name, colon - tok)) continue;
++	if ((int)(eq - colon - 1) != (int)strlen(kind) || strncmp(colon + 1, kind, eq - colon - 1)) continue;
++	if (n++ == idx) { strncpy(spec, eq + 1, specsz - 1); spec[specsz - 1] = 0; return 1; }
++    }
++    return 0;
++}
++
+ static regs *allocReg (short type)
+ {
+     int i;
+@@ -247,6 +269,16 @@ static bitVect *computeSpillable (iCode *ic)
+ 	bitVectCplAnd(spillable,ic->uses); /* used in this one */    
+     bitVectUnSetBit(spillable,ic->defKey);
+     spillable = bitVectIntersect(spillable,regAssigned);
++    {	/* LSDj's compiler: NOSPILLAT=sym:seq */
++	char spec[128]; int n;
++	for (n = 0; lsdjAlloc("NOSPILLAT", n, spec, sizeof spec); n++) {
++	    char nm[64]; int at = -1; symbol *s; int k;
++	    if (sscanf(spec, "%63[^:]:%d", nm, &at) == 2 && at == ic->seq)
++		for (s = hTabFirstItem(liveRanges, &k); s; s = hTabNextItem(liveRanges, &k))
++		    if (!strcmp(s->name, nm))
++			bitVectUnSetBit(spillable, s->key);
++	}
++    }
+     return spillable;
+     
+ }
+@@ -951,6 +983,32 @@ static void serialRegAssign (eBBlock **ebbs, int count)
+ 	    /* take away registers from live
+ 	       ranges that end at this instruction */	   
+ 	    deassignLRs (ic, ebbs[i]) ;		
++	    {	/* LSDj's compiler: per-function allocator directives (lsdjAlloc) */
++		char spec[128]; int d, n;
++		static int lsdjHeld[2]; static symbol *lsdjFunc;
++		if (lsdjFunc != currFunc) { lsdjHeld[0] = lsdjHeld[1] = 0; lsdjFunc = currFunc; }
++		for (d = 0; d < 2; d++) {
++		    int lo, hi, in = 0;
++		    for (n = 0; lsdjAlloc(d ? "BUSYB" : "BUSYC", n, spec, sizeof spec); n++)
++			if (sscanf(spec, "%d-%d", &lo, &hi) == 2 && ic->seq >= lo && ic->seq <= hi)
++			    in = 1;
++		    if (in && !lsdjHeld[d] && regsZ80[d].isFree) { regsZ80[d].isFree = 0; lsdjHeld[d] = 1; }
++		    else if (!in && lsdjHeld[d]) { regsZ80[d].isFree = 1; lsdjHeld[d] = 0; }
++		}
++		for (n = 0; lsdjAlloc("SPILLAT", n, spec, sizeof spec); n++) {
++		    char nm[64]; int at = -1; symbol *s; int k;
++		    if (sscanf(spec, "%63[^:]:%d", nm, &at) == 2 && at == ic->seq)
++			for (s = hTabFirstItem(liveRanges, &k); s; s = hTabNextItem(liveRanges, &k))
++			    if (!strcmp(s->name, nm) && !s->isspilt && bitVectBitValue(regAssigned, s->key))
++				spillThis(s);
++		}
++		if (IC_RESULT(ic) && IS_SYMOP(IC_RESULT(ic)))
++		    for (n = 0; lsdjAlloc("SPILLSYM", n, spec, sizeof spec); n++) {
++			symbol *rs = OP_SYMBOL(IC_RESULT(ic));
++			if (!strcmp(spec, rs->name) && !rs->isspilt && rs->nRegs && !bitVectBitValue(regAssigned, rs->key))
++			    spillThis(rs);
++		    }
++	    }
+ 	    	    
+ 	    /* some don't need registers */
+ 	    /* MLH: removed RESULT and POINTER_SET condition */
 diff --git a/sdcc/support/cpp/cpplib.c b/sdcc/support/cpp/cpplib.c
 index 0b3a28a..ab9aaa2 100644
 --- a/sdcc/support/cpp/cpplib.c

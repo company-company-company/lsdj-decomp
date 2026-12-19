@@ -18,7 +18,7 @@
 
   PROJECT ....... lsdj-decomp
   TARGET ........ Little Sound Dj 9.4.2 for Game Boy (1 MiB ROM)
-  MILESTONE ..... 660 functions in C, ROM rebuilds exactly
+  MILESTONE ..... 683 functions in C through one compiler model
   DATE .......... 2026-12-18
   STATUS ........ ROM rebuilds byte-for-byte. Verified in the build, not on
                   hardware.
@@ -32,16 +32,19 @@
 
   --[ RELEASE NOTES ]---------------------------------------------------------
 
-   * 660 functions and 108,545 bytes of the ROM are now built from C and
+   * 683 functions and 140,986 bytes of the ROM are now built from C and
      checked against the original, byte for byte.
 
-   * 320 of them match straight out of the compiler. The other 340 also
-     need documented lowering passes to reach the exact instructions.
-     They are listed, tested, and counted.
+   * Every one goes through the same model of the compiler LSDj was built
+     with. No per-function passes, flags or rule files. The verifier
+     rejects an entry that tries to carry one.
+
+   * 587 functions are this project's C. 96 are gmoben's C for 9.4.0,
+     retargeted to 9.4.2, where mine did not match under the model.
 
    * The instrument screen turned out to be one function: 9,820 bytes,
-     1,652 lines of C, one shared stack frame. Ten things I had been
-     calling functions were its switch cases.
+     one shared stack frame. Ten things I had been calling functions
+     were its switch cases.
 
    * A written specification of the save format, song data and sound
      engine ships in docs/.
@@ -67,14 +70,13 @@
    * Names inherited from 9.4.0 are address-checked. Their meanings are
      not all re-checked against 9.4.2 behaviour.
 
-   * The 340 need passes because LSDj's compiler was a modified GBDK that
-     tracked the accumulator. gmoben's project worked that out and models
-     it with one rule set. Ours still picks passes per function. Next job.
+   * Six functions carry an allocator hint in a source comment. The ROM
+     allocates registers there in a way nothing in the C explains yet.
 
   --[ GREETS ]----------------------------------------------------------------
 
   JOHAN KOTLINSKI .. wrote Little Sound Dj. All of this is a footnote to it.
-  GMOBEN ........... the 9.4.0 baseline, and the answer about the compiler.
+  GMOBEN ........... the 9.4.0 baseline, the compiler model, and 96 functions.
   MICHAEL HOPE ..... GBDK 2.95 and the release archive that kept it alive.
   SDCC ............. the compiler, including the parts I argued with.
   RGBDS ............ assembler and linker for the rebuild.

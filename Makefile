@@ -39,11 +39,12 @@ MAP    := $(BUILD)/lsdj9_4_2.map
 MATCH_STAMP := $(BUILD)/matched/.stamp
 NATIVE_MATCH_ROOT := $(if $(GBDK_295_NATIVE),$(GBDK_295_NATIVE),toolchain/gbdk-2.95-source/sdcc)
 MATCH_INPUTS := tools/match/functions.json tools/match/verify_manifest.py \
-	tools/match/match_function.py tools/match/store_literals.py tools/match/branch_patterns.py tools/match/hl_reloads.py tools/match/a_reloads.py $(wildcard tools/match/*.peep) \
-	$(wildcard tools/match/candidates/*.c) tools/toolchain/native-295.patch \
+	tools/match/match_function.py tools/match/model.py tools/match/peep.py tools/match/lsdj.peep \
+	$(wildcard tools/match/candidates/*.c) $(wildcard vendor/lsdj-decompiled/c/*/*) \
+	tools/toolchain/native-295.patch \
 	$(wildcard $(NATIVE_MATCH_ROOT)/bin/sdcc $(NATIVE_MATCH_ROOT)/bin/sdcpp $(NATIVE_MATCH_ROOT)/bin/as-gbz80)
 
-.PHONY: all compare verify-rom verify-runtime sym carve listing audit clean tidy baseline progress match-smoke match-c match-string-length match-synth-wrap-index match-oam-wrappers version-audit
+.PHONY: all compare verify-rom verify-runtime sym carve listing audit clean tidy baseline progress match-c version-audit
 .SECONDARY:
 
 all: $(TARGET)
@@ -125,73 +126,15 @@ progress: carve
 verify-runtime: | $(BASEROM)
 	tools/verify_runtime_provenance.py --rom $(BASEROM) $(if $(GBDK_295),--gbdk $(GBDK_295),)
 
-# End-to-end check of the period SDCC -> asxxxx -> byte-extraction pipeline.
-# The compiler payload is local/ignored; fetch it explicitly once.
-match-smoke:
-	tools/match/match_function.py --c tools/match/examples/add8.c --func add8 \
-		--expect "c5 f8 08 2a 86 4f 59 c1 c9"
-	tools/match/match_function.py --c tools/match/examples/external_call.c \
-		--func call_helper --symbol helper=0x1234 \
-		--expect "c5 f8 04 7e f5 33 cd 34 12 4b e8 01 59 c1 c9"
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/examples/local_data.c --func read_data --address 0x1234 \
-		--expect "c5 f8 04 4e 3e 46 81 5f 3e 12 ce 00 57 1a 4f 59 c1 c9"
-
-# Authoritative scalable gate for every accepted exact-C translation. The
-# generated includes are bytes emitted by the verified compiler output; the
-# maintainable source of truth remains the tracked C in the manifest.
+# Authoritative gate for every matched C function. Each one is compiled by
+# the same compiler model (tools/match/model.py); the generated includes are
+# the bytes that model emitted, and the tracked C stays the source of truth.
 $(MATCH_STAMP): $(MATCH_INPUTS) | $(BASEROM)
 	@mkdir -p $(dir $@)
 	tools/match/verify_manifest.py --rom $(BASEROM) --output-dir $(dir $@)
 	@touch $@
 
 match-c: $(MATCH_STAMP)
-
-# First exact match against a real LSDj 9.4.2 function. The matcher applies
-# ASxxxx same-area relocations at the function's actual ROM address.
-match-string-length: | $(BASEROM)
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/string_length.c \
-		--func StringLength --offset 0x36cf --rom $(BASEROM)
-
-# Second exact real match. A target-specific peephole removes a redundant
-# register round trip emitted immediately before the constant mask.
-match-synth-wrap-index: | $(BASEROM)
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/synth_wrap_index_32.c \
-		--func SynthWrapIndex32 --offset 0x758da --rom $(BASEROM) \
-		--peep-file tools/match/lsdj.peep
-
-# OAM field helpers generated from closely related source shapes.
-match-oam-wrappers: | $(BASEROM)
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/oam_wrappers.c \
-		--func PositionWavSprites --offset 0x3173 --rom $(BASEROM) \
-		--symbol SetOAMByte=0x3151 --peep-file tools/match/lsdj.peep
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/oam_wrappers.c \
-		--func SetSpriteX --offset 0x31b2 --rom $(BASEROM) \
-		--symbol SetOAMByte=0x3151 --peep-file tools/match/lsdj.peep
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/oam_wrappers.c \
-		--func SetSpriteY --offset 0x31e0 --rom $(BASEROM) \
-		--symbol SetOAMByte=0x3151 --peep-file tools/match/lsdj.peep
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/oam_wrappers.c \
-		--func ClearSpriteY --offset 0x319b --rom $(BASEROM) \
-		--symbol SetOAMByte=0x3151 --peep-file tools/match/lsdj.peep
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/oam_wrappers.c \
-		--func SetSpriteTile3 --offset 0x3219 --rom $(BASEROM) \
-		--symbol SetOAMByte=0x3151 --peep-file tools/match/lsdj.peep
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/oam_wrappers.c \
-		--func SetSpriteTile4 --offset 0x3230 --rom $(BASEROM) \
-		--symbol SetOAMByte=0x3151 --peep-file tools/match/lsdj.peep
-	tools/match/match_function.py --driver lcc \
-		--c tools/match/candidates/oam_wrappers.c \
-		--func SetSpriteAttr --offset 0x3247 --rom $(BASEROM) \
-		--symbol SetOAMByte=0x3151 --peep-file tools/match/lsdj.peep
 
 # Audit inherited 9.4.0 labels against the private 9.4.0 and 9.4.2 ROMs.
 # Pass LSDJ940_ROM and LSDJ940_SYMBOLS explicitly; neither input is vendored.

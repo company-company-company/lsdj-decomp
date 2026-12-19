@@ -2,18 +2,22 @@
 
 Plain notes for whoever picks this up. Facts and traps, not a tutorial.
 
-## 2026-12-18 — Wave 53 targets matched
+## 2026-12-18 — One compiler model
 
-The [manifest](../tools/match/functions.json) covers all 17 requested ranges
-with 660 accepted functions and 108,545 matching bytes. The ten instrument
-cases share the frame and exit of [InstrScreenInput](../tools/match/candidates/instr_screen_input.c)
-in bank 3 ($541f through $7a7a). $66f5 is its jump table.
-DefaultInstrument remains classified as data.
+The [manifest](../tools/match/functions.json) has 683 functions and 140,986
+matching bytes. Every entry goes through [model.py](../tools/match/model.py);
+the 32 per-function passes, per-entry rule files and compiler flags are gone.
+Read [compiler-model.md](compiler-model.md) first.
 
-The new lowering passes are [register_layout.py](../tools/match/register_layout.py)
-and [private_reloads.py](../tools/match/private_reloads.py). PhraseHandleInput
-uses an explicit ASxxxx `area:_DATA` placement for two private WRAM spills.
-The previous allocator investigation is in `0369321`.
+- 587 entries use this project's C, 96 use upstream's under
+  `vendor/lsdj-decompiled/c/` (symbols derived again for 9.4.2 with
+  [derive_symbols.py](../tools/match/derive_symbols.py)).
+- The same routine can have two names: ours in `tools/match/candidates/` and
+  upstream's in `vendor/`. Unifying names is open.
+- Open: the six `lsdj-alloc` functions, the four upstream functions not found
+  in 9.4.2, and `tools/match/candidates/` still holds about 2,200 unused
+  exploration files.
+- DefaultInstrument remains classified as data.
 
 ## Earlier history
 

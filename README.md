@@ -28,9 +28,9 @@ make compare
 `make compare` passes only when the rebuilt ROM is identical to yours. The
 build has been validated on arm64 macOS only.
 
-What is done: 660 functions are compiled from C and checked byte for byte.
-What is not: the rest of the ROM is still labelled assembly and data, and 340
-of the 660 depend on post-compile lowering passes (see Status).
+What is done: 683 functions (140,986 bytes) are compiled from C and checked
+byte for byte, all through one model of the compiler LSDj was built with.
+What is not: the rest of the ROM is still labelled assembly and data.
 
 Source: https://github.com/company-company-company/lsdj-decomp
 Community: https://discord.companycompany.company
@@ -40,19 +40,24 @@ Community: https://discord.companycompany.company
 - Exact 9.4.2 reconstruction: **passing**
 - Curated ROM and RAM symbol maps are retained; generated label counts change
   as matching C replaces assembly ranges.
-- Matching C: **660 real functions / 108,545 bytes byte-match**
-  (320 functions / 22,576 bytes come straight from the compiler; the other
-  340 / 85,969 bytes also need the post-compile lowering passes described
-  below. Measured 2026-12-18 with every pass switched off. The original
-  Windows compiler built 519 of the 660 in that run and produced the same
-  bytes as the native rebuild for all 519.)
-- Why passes are needed: the upstream project
-  [`gmoben/lsdj-decompiled`](https://github.com/gmoben/lsdj-decompiled) found
-  that LSDj was built with a GBDK 2.95 whose compiler tracked the accumulator
-  and removed reloads, dead stores and jump trampolines that stock SDCC 2.2.1
-  leaves in. No stock compiler reproduces the ROM. Upstream models that
-  compiler with one uniform rule set; this repository still selects passes per
-  function, and moving to the uniform model is the current work.
+- Matching C: **683 functions / 140,986 bytes byte-match**, every one through
+  the same pipeline ([`tools/match/model.py`](tools/match/model.py)). An
+  inventory entry is a function name, a source file, a ROM range and symbol
+  addresses. It carries no compiler flags, rule files or pass selections.
+- The compiler model: LSDj was built with GBDK 2.95 (SDCC 2.2.1) plus an
+  optimiser that tracks register contents and removes reloads, dead stores and
+  jump trampolines stock SDCC leaves in. No stock compiler reproduces the ROM.
+  [`gmoben/lsdj-decompiled`](https://github.com/gmoben/lsdj-decompiled)
+  worked that out for LSDj 9.4.0 and expressed it as one rule file, a fixed
+  sequence of passes and a small compiler patch. This repository uses that
+  model, retargeted to 9.4.2. See [docs/compiler-model.md](docs/compiler-model.md).
+- Where the C comes from: 587 functions (76,007 bytes) are this project's own
+  C. 96 functions (64,979 bytes) are upstream's C under `vendor/lsdj-decompiled/`,
+  used where this project's C did not match under the model or did not exist.
+- Known exceptions to "one model": six functions carry an allocator directive
+  in a source comment (`lsdj-alloc`), inherited from upstream, where the
+  original register allocation is not yet explained. The GBDK library unit is
+  compiled with stock rules, as GBDK's own build was.
 - Reachability: the existing **100.0% label-seeded trace statistic is not
   a completion measure**; it also seeds data labels, so its code/data
   denominator still needs an audit.
@@ -117,7 +122,7 @@ still require instruction/control-flow analysis.
 3. **Matching C toolchain spike:** complete. The known GBDK 2.95 / SDCC 2.2.1
    compiler runs locally and the link-aware byte oracle is proven. The
    accepted inventory now matches
-   108,545 bytes at their ROM addresses.
+   140,986 bytes at their ROM addresses.
 4. **Function-by-function C decompilation:** replace assembly with maintainable
    C only when the compiled bytes match the oracle.
 5. **Shiftability:** replace remaining absolute placement assumptions after

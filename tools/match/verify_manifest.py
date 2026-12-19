@@ -8,25 +8,11 @@ import re
 from pathlib import Path
 
 from match_function import (compile_listing, function_bounds, function_bytes,
-                            logical_address, rule_paths, write_verified_include)
+                            logical_address, write_verified_include)
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST = ROOT / "tools/match/functions.json"
-TRANSFORMS = ('fold_constant_stores', 'fold_conditional_trampolines',
-              'fold_conditional_hl_reloads', 'fold_conditional_a_reloads',
-              'fold_local_reloads', 'fold_zero_test_reloads',
-              'fold_dead_byte_reloads', 'fold_stack_hram_reloads',
-              'fold_transfer_reloads', 'fold_wram_reloads',
-              'fold_register_reloads', 'fold_dead_saves', 'fold_stack_updates',
-              'fold_stack_forwards', 'fold_cleanup_reloads', 'fold_stack_index_reloads',
-              'fold_dead_wram_stores', 'fold_selective_register_reloads',
-              'fold_selective_stack_forwards', 'fold_guarded_hram_reloads',
-              'fold_indexed_hram_reloads', 'fold_indexed_stack_reloads',
-              'fold_assignment_register_reloads', 'fold_selective_zero_test_reloads',
-              'fold_store_zero_tests', 'fold_relative_skip_trampolines',
-              'fold_adjacent_stack_decrements', 'fold_stack_register_tests',
-              'fold_stack_call_saves', 'fold_unsigned_word_limits',
-              'fold_register_layout', 'fold_private_reloads')
+KEYS = {'function', 'source', 'offset', 'size', 'symbols'}
 
 
 def verify_entries(entries, rom: bytes, output_dir: Path | None = None,
@@ -34,8 +20,8 @@ def verify_entries(entries, rom: bytes, output_dir: Path | None = None,
     """Return (matched bytes, translation-unit builds); never cache across runs.
 
     Linking, length checks and ROM comparisons always run for every entry.
-    Preprocessor directives or unfamiliar flags disable compilation reuse,
-    since their external dependencies are not tracked here.
+    Every entry goes through the same compiler model; an entry carries no
+    options of its own.
     """
     if not isinstance(entries, list) or not entries:
         raise ValueError('manifest must be a non-empty JSON array')
@@ -57,16 +43,10 @@ def verify_entries(entries, rom: bytes, output_dir: Path | None = None,
         if any(not symbol or not 0 <= address <= 0xffff
                for symbol, address in symbols.items()):
             raise ValueError(f'invalid external symbol for {name!r}')
-        flags = tuple(entry.get('flags', []))
-        if not all(isinstance(flag, str) for flag in flags):
-            raise ValueError(f'invalid compiler flags for {name!r}')
-        driver = entry.get('driver', 'lcc')
-        if driver not in ('lcc', 'sdcc', 'native'):
-            raise ValueError(f'invalid compiler driver for {name!r}')
+        if set(entry) - KEYS:
+            raise ValueError(f'unknown keys for {name!r}: {sorted(set(entry) - KEYS)}')
         source = root / entry['source']
-        peephole = rule_paths(root, entry.get('peephole', []))
-        folds = tuple(bool(entry.get(option, False)) for option in TRANSFORMS)
-        prepared.append((name, offset, size, symbols, source, peephole, flags, folds, driver))
+        prepared.append((name, offset, size, symbols, source))
         names.add(name)
         ranges.append((offset, offset + size, name))
 
@@ -80,29 +60,16 @@ def verify_entries(entries, rom: bytes, output_dir: Path | None = None,
         return contents
 
     total = compilations = 0
-    for name, offset, size, symbols, source, peephole, flags, folds, driver in prepared:
+    for name, offset, size, symbols, source in prepared:
         source_bytes = snapshot(source)
-        peep_bytes = tuple(snapshot(path) for path in peephole)
-        key = (source, source_bytes, peephole, peep_bytes, flags, folds, driver)
-        options = {}
-        if any(folds[TRANSFORMS.index(name)] for name in
-               ('fold_stack_hram_reloads', 'fold_wram_reloads', 'fold_dead_wram_stores',
-                'fold_guarded_hram_reloads',
-                'fold_indexed_hram_reloads', 'fold_indexed_stack_reloads',
-                'fold_unsigned_word_limits', 'fold_private_reloads')):
-            key += (tuple(sorted(symbols.items())),)
-            options['symbols'] = symbols
-        known_flag = '-Wf--nogcse' if driver == 'lcc' else '--nogcse'
-        reusable = (use_cache and b'#' not in source_bytes
-                    and all(flag == known_flag for flag in flags))
-        result = cache.get(key) if reusable else None
+        # The model compiles one function at a time, so the key names it.
+        key = (source, source_bytes, name)
+        result = cache.get(key) if use_cache else None
         if result is None:
-            result = compile_listing(source, list(flags), driver, peephole, *folds, **options)
+            result = compile_listing(source, name)
             compilations += 1
             snapshot(source)
-            for path in peephole:
-                snapshot(path)
-            if reusable:
+            if use_cache:
                 cache[key] = result
         _, listing, rel = result
         start, _ = function_bounds(listing, name)
@@ -120,7 +87,7 @@ def verify_entries(entries, rom: bytes, output_dir: Path | None = None,
     for path in inputs:
         snapshot(path)
     print(f'==> {len(entries)} functions / {total} bytes exact', flush=True)
-    print(f'==> {compilations} serial translation-unit builds (per-run reuse only)', flush=True)
+    print(f'==> {compilations} function builds', flush=True)
     return total, compilations
 
 

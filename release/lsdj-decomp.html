@@ -24,7 +24,7 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
 
 <span class="cy">  PROJECT .......</span> lsdj-decomp
 <span class="cy">  TARGET ........</span> Little Sound Dj 9.4.2 for Game Boy (1 MiB ROM)
-<span class="cy">  MILESTONE .....</span> 660 functions in C, ROM rebuilds exactly
+<span class="cy">  MILESTONE .....</span> 683 functions in C through one compiler model
 <span class="cy">  DATE ..........</span> 2026-12-18
 <span class="cy">  STATUS ........</span> ROM rebuilds byte-for-byte. Verified in the build, not on
                   hardware.
@@ -38,16 +38,19 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
 
   <span class="co">--[</span> <span class="go">RELEASE NOTES</span> <span class="co">]---------------------------------------------------------</span>
 
-<span class="go">   *</span> 660 functions and 108,545 bytes of the ROM are now built from C and
+<span class="go">   *</span> 683 functions and 140,986 bytes of the ROM are now built from C and
      checked against the original, byte for byte.
 
-<span class="go">   *</span> 320 of them match straight out of the compiler. The other 340 also
-     need documented lowering passes to reach the exact instructions.
-     They are listed, tested, and counted.
+<span class="go">   *</span> Every one goes through the same model of the compiler LSDj was built
+     with. No per-function passes, flags or rule files. The verifier
+     rejects an entry that tries to carry one.
+
+<span class="go">   *</span> 587 functions are this project&#x27;s C. 96 are gmoben&#x27;s C for 9.4.0,
+     retargeted to 9.4.2, where mine did not match under the model.
 
 <span class="go">   *</span> The instrument screen turned out to be one function: 9,820 bytes,
-     1,652 lines of C, one shared stack frame. Ten things I had been
-     calling functions were its switch cases.
+     one shared stack frame. Ten things I had been calling functions
+     were its switch cases.
 
 <span class="go">   *</span> A written specification of the save format, song data and sound
      engine ships in docs/.
@@ -73,14 +76,13 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
 <span class="go">   *</span> Names inherited from 9.4.0 are address-checked. Their meanings are
      not all re-checked against 9.4.2 behaviour.
 
-<span class="go">   *</span> The 340 need passes because LSDj&#x27;s compiler was a modified GBDK that
-     tracked the accumulator. gmoben&#x27;s project worked that out and models
-     it with one rule set. Ours still picks passes per function. Next job.
+<span class="go">   *</span> Six functions carry an allocator hint in a source comment. The ROM
+     allocates registers there in a way nothing in the C explains yet.
 
   <span class="co">--[</span> <span class="go">GREETS</span> <span class="co">]----------------------------------------------------------------</span>
 
 <span class="cy">  JOHAN KOTLINSKI ..</span> wrote Little Sound Dj. All of this is a footnote to it.
-<span class="cy">  GMOBEN ...........</span> the 9.4.0 baseline, and the answer about the compiler.
+<span class="cy">  GMOBEN ...........</span> the 9.4.0 baseline, the compiler model, and 96 functions.
 <span class="cy">  MICHAEL HOPE .....</span> GBDK 2.95 and the release archive that kept it alive.
 <span class="cy">  SDCC .............</span> the compiler, including the parts I argued with.
 <span class="cy">  RGBDS ............</span> assembler and linker for the rebuild.

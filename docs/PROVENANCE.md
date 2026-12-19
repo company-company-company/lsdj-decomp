@@ -33,3 +33,20 @@ The patch adapts host interfaces and allocation/literal behavior, and emits
 missing external declarations. It does not replace optimizer decisions with
 ROM bytes. The native pipeline passed all 76 accepted baseline functions
 byte-for-byte, twice, before additional C functions were registered.
+
+## Compiler model and vendored C
+
+`tools/match/lsdj.peep`, `tools/match/peep.py`, `tools/match/test_peep.py`
+and the pipeline in `tools/match/model.py` come from
+[`gmoben/lsdj-decompiled`](https://github.com/gmoben/lsdj-decompiled) (MIT),
+at the commit recorded in `vendor/lsdj-decompiled/UPSTREAM_COMMIT`. So do the
+code-generation changes in `tools/toolchain/native-295.patch` (no temporary
+for a call result assigned to a global, and the `LSDJ_ALLOC` allocator
+directives) and the zero-filled bit vector fix.
+
+`vendor/lsdj-decompiled/c/` is upstream's C tree for LSDj 9.4.0, unmodified,
+with its license in `vendor/lsdj-decompiled/LICENSE`. 96 inventory entries use
+it. Their symbol addresses were derived again from the 9.4.2 ROM.
+
+Added here: the nonbanked default switch, two memory-safety fixes in the
+original SDCC source, the 9.4.2 symbol derivation, and the inventory.

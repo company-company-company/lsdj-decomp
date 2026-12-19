@@ -38,7 +38,7 @@ class DiagnosticTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             output = root / 'capture'
-            with patch('match_function.PREFIX', root / 'runtime'):
+            with patch('match_function.ROOT', root):
                 with self.assertRaisesRegex(RuntimeError, 'compiler failed'):
                     with compilation_workspace(output) as work:
                         (work / 'unit.asm').write_text('partial output')
