@@ -1,0 +1,21 @@
+// C is overwritten with the sum before any use of its intermediate value.
+replace {
+ld c,a
+ld a,c
+add a,#0x18
+ld c,a
+} by {
+add a,#0x18
+ld c,a
+}
+
+// The identical local arithmetic pattern with B as the result register.
+replace {
+ld b,a
+ld a,b
+add a,#0x18
+ld b,a
+} by {
+add a,#0x18
+ld b,a
+}

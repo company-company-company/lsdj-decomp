@@ -1,0 +1,22 @@
+[
+  {
+    "function": "TableHandleInput",
+    "source": "tools/match/candidates/luna_bank5_ninth.c",
+    "offset": "0x164a3",
+    "size": 705,
+    "symbols": {
+      "ClipboardType": "0xc411", "CursorMode": "0xc413",
+      "Buttons": "0xc575", "TableCol": "0xc92f", "TableRow": "0xc930",
+      "SelLeft": "0xc40d", "SelTop": "0xc40e", "SelRight": "0xc40f",
+      "SelBottom": "0xc410", "ShowMessage": "0x0dbc",
+      "TableDrawCursor": "0x4aa8", "TableHighlightCell": "0x4b5d",
+      "CutCopyTableSelection": "0x61ca"
+      ,"TableColumnLookup": "0x45f1", "GetScreenScratchCell2": "0x07da",
+      "GetTableEnvelope": "0x4360", "GetTableTranspose": "0x4491",
+      "TableCellAPtr": "0xc447", "TableCellBPtr": "0xc449",
+      "WriteTableCmd1": "0x43b7", "WriteTableCmd2": "0x442a"
+    },
+    "driver": "native", "flags": [],
+    "fold_conditional_trampolines": true
+  }
+]

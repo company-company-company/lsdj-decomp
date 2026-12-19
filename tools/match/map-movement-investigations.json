@@ -1,0 +1,26 @@
+[
+  {
+    "function": "MapMoveLeft", "source": "tools/match/candidates/map_move_left.c",
+    "offset": "0x14233", "size": 32, "driver": "native", "flags": [],
+    "fold_conditional_trampolines": true,
+    "symbols": {"wMapCol": "0xc8ff", "wMapRow": "0xc900", "MapCancelSelection": "0x421a", "MapEnterScreen": "0x4167", "MapStartTransition": "0x420c", "MapUpdateTopRow": "0x4000", "DebugTrap": "0x1482"}
+  },
+  {
+    "function": "MapMoveRight", "source": "tools/match/candidates/map_movement.c",
+    "offset": "0x14253", "size": 23, "driver": "native", "flags": [],
+    "fold_conditional_trampolines": true,
+    "symbols": {"wMapCol": "0xc8ff", "wMapRow": "0xc900", "MapCancelSelection": "0x421a", "MapEnterScreen": "0x4167", "MapStartTransition": "0x420c", "MapUpdateTopRow": "0x4000", "DebugTrap": "0x1482"}
+  },
+  {
+    "function": "MapMoveUp", "source": "tools/match/candidates/map_move_up.c",
+    "offset": "0x1426a", "size": 29, "driver": "native", "flags": [],
+    "fold_conditional_trampolines": true,
+    "symbols": {"wMapCol": "0xc8ff", "wMapRow": "0xc900", "MapCancelSelection": "0x421a", "MapEnterScreen": "0x4167", "MapStartTransition": "0x420c", "MapUpdateTopRow": "0x4000", "DebugTrap": "0x1482"}
+  },
+  {
+    "function": "MapMoveDown", "source": "tools/match/candidates/map_move_down.c",
+    "offset": "0x14287", "size": 29, "driver": "native", "flags": [],
+    "fold_conditional_trampolines": true,
+    "symbols": {"wMapCol": "0xc8ff", "wMapRow": "0xc900", "MapCancelSelection": "0x421a", "MapEnterScreen": "0x4167", "MapStartTransition": "0x420c", "MapUpdateTopRow": "0x4000", "DebugTrap": "0x1482"}
+  }
+]

@@ -1,0 +1,96 @@
+<!doctype html><meta charset="utf-8"><title>lsdj-decomp release</title>
+<style>
+html,body{margin:0;background:#05070B}
+pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28 "SF Mono",Menlo,Consolas,monospace}
+.co{color:#3957FF}.cy{color:#64DFFF}.go{color:#F6DF65}.dim{color:#5C6B7E}.hi{color:#fff;font-weight:700}
+.sh{color:#3957FF}.lg{font-weight:700}.l0{color:#9BEBFF}.l1{color:#64DFFF}.l2{color:#57B4FF}.l3{color:#4A86FF}.l4{color:#3957FF}
+</style><pre id="nfo"><span class="co">  .==========================================================================.</span>
+
+<span class="sh">                  .:/</span>        <span class="lg l0">__      _____      ____          __</span><span class="sh">      ///::.</span>
+<span class="sh">                 .:://</span>      <span class="lg l1">/ /     / ___/     / __ \        / /</span><span class="sh">     //::.</span>
+<span class="sh">                .:::///</span>    <span class="lg l2">/ /      \__ \     / / / /   __  / /</span><span class="sh">     /::.</span>
+<span class="sh">               .::::///</span>   <span class="lg l3">/ /___   ___/ /    / /_/ /   / /_/ /</span><span class="sh">     ::.</span>
+<span class="sh">              .:::::///</span>  <span class="lg l4">/_____/  /____/    /_____/    \____/</span><span class="sh">     :.</span>
+
+<span class="cy">             _______________/ D E C O M P /________________________</span>
+<span class="dim">       00 C-4 I00 ---   01 --- --- ---   02 G-4 I00 ---   03 --- --- ---</span>
+
+<span class="hi">             A BYTE-MATCHING DECOMPILATION OF LITTLE SOUND DJ 9.4.2</span>
+                      A RELEASE FROM CompanyCompanyCompany
+
+<span class="co">  &#x27;==========================================================================&#x27;</span>
+
+  <span class="co">--[</span> <span class="go">RELEASE INFO</span> <span class="co">]----------------------------------------------------------</span>
+
+<span class="cy">  PROJECT .......</span> lsdj-decomp
+<span class="cy">  TARGET ........</span> Little Sound Dj 9.4.2 for Game Boy (1 MiB ROM)
+<span class="cy">  MILESTONE .....</span> 660 functions in C, ROM rebuilds exactly
+<span class="cy">  DATE ..........</span> 2026-12-18
+<span class="cy">  STATUS ........</span> ROM rebuilds byte-for-byte. Verified in the build, not on
+                  hardware.
+<span class="cy">  PLATFORM ......</span> Builds on arm64 macOS. Other hosts untested.
+<span class="cy">  REQUIRES ......</span> Your own LSDj 9.4.2 ROM, RGBDS 1.0.1, Make, Python 3
+<span class="cy">  ROM SHA-1 .....</span> 200fe7ffb1b7933de32bb6b528d97457ee6a6558
+<span class="cy">  ROM INCLUDED ..</span> No. It is Johan Kotlinski&#x27;s work. Buy it from him.
+<span class="cy">  PROTECTION ....</span> SDCC 2.2.1 register allocator
+<span class="cy">  SOURCE ........</span> <span class="go">https://github.com/company-company-company/lsdj-decomp</span>
+<span class="cy">  DISCORD .......</span> <span class="go">https://discord.companycompany.company</span>
+
+  <span class="co">--[</span> <span class="go">RELEASE NOTES</span> <span class="co">]---------------------------------------------------------</span>
+
+<span class="go">   *</span> 660 functions and 108,545 bytes of the ROM are now built from C and
+     checked against the original, byte for byte.
+
+<span class="go">   *</span> 320 of them match straight out of the compiler. The other 340 also
+     need documented lowering passes to reach the exact instructions.
+     They are listed, tested, and counted.
+
+<span class="go">   *</span> The instrument screen turned out to be one function: 9,820 bytes,
+     1,652 lines of C, one shared stack frame. Ten things I had been
+     calling functions were its switch cases.
+
+<span class="go">   *</span> A written specification of the save format, song data and sound
+     engine ships in docs/.
+
+<span class="go">   *</span> 7,545 symbols inherited from the 9.4.0 disassembly are address-verified
+     against 9.4.2.
+
+  <span class="co">--[</span> <span class="go">BUILD</span> <span class="co">]-----------------------------------------------------------------</span>
+
+     cp /path/to/lsdj9_4_2.gb baserom.gb
+     make verify-rom
+     make compare
+
+  make compare regenerates the assembly, compiles the C, and fails unless
+  the result is identical to your ROM. The native GBDK 2.95 toolchain has
+  its own build step. See README.md.
+
+  <span class="co">--[</span> <span class="go">KNOWN LIMITS</span> <span class="co">]----------------------------------------------------------</span>
+
+<span class="go">   *</span> The rest of the ROM is still labelled assembly and data. Nobody has
+     audited how much of it is code that could become C.
+
+<span class="go">   *</span> Names inherited from 9.4.0 are address-checked. Their meanings are
+     not all re-checked against 9.4.2 behaviour.
+
+<span class="go">   *</span> The original Windows compiler agrees with the rebuilt one on all 519
+     functions it built, so the 340 are not a tooling fault. Either the
+     author&#x27;s compiler differed or his C did. That is the open problem.
+
+  <span class="co">--[</span> <span class="go">GREETS</span> <span class="co">]----------------------------------------------------------------</span>
+
+<span class="cy">  JOHAN KOTLINSKI ..</span> wrote Little Sound Dj. All of this is a footnote to it.
+<span class="cy">  GMOBEN ...........</span> lsdj-decompiled, the MIT 9.4.0 symbol baseline ported here.
+<span class="cy">  MICHAEL HOPE .....</span> GBDK 2.95 and the release archive that kept it alive.
+<span class="cy">  SDCC .............</span> the compiler, including the parts I argued with.
+<span class="cy">  RGBDS ............</span> assembler and linker for the rebuild.
+
+  BUILT WITH: Claude, Codex and Gemini wrote candidate C and tooling under
+  supervision. Every accepted function passed the same byte-match gate.
+
+  A greet is thanks. It is not an endorsement by anyone named.
+
+<span class="co">  ----------------------------------------------------------------------------</span>
+<span class="go">                          SOME ASSEMBLY WAS REQUIRED.</span>
+                CompanyCompanyCompany  .  companycompany.company
+<span class="co">  ----------------------------------------------------------------------------</span></pre>

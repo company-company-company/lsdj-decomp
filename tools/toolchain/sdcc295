@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Run GBDK 2.95's 32-bit SDCC under Wine or CrossOver.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+gbdk=${GBDK_295:-$root/toolchain/gbdk-2.95}
+prefix=${WINEPREFIX:-$root/toolchain/.wine}
+exe=$gbdk/bin/sdcc.exe
+crossover=/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine
+
+if [[ ! -f "$exe" ]]; then
+    echo "error: missing $exe; run tools/toolchain/fetch_gbdk295.sh" >&2
+    exit 1
+fi
+if [[ -n "${WINE_CMD:-}" ]]; then
+    wine=$WINE_CMD
+elif command -v wine >/dev/null 2>&1; then
+    wine=$(command -v wine)
+elif [[ -x "$crossover" ]]; then
+    wine=$crossover
+else
+    echo "error: Wine or CrossOver is required" >&2
+    exit 1
+fi
+
+export WINEPREFIX=$prefix
+export WINEDEBUG=${WINEDEBUG:--all}
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}winedbg.exe=d"
+export WINEPATH="Z:${gbdk//\//\\}\\bin"
+mkdir -p "$prefix/drive_c"
+cd "$prefix/drive_c"
+exec "$wine" "$exe" "$@"

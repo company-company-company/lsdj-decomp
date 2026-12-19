@@ -1,0 +1,21 @@
+[
+  {
+    "function": "GetInstrType4",
+    "source": "tools/match/candidates/luna_post_length.c",
+    "offset": "0xd3de",
+    "size": 65,
+    "symbols": {
+      "ReadCurInstrByte": "0x0ae2",
+      "InstrByte9IsZero": "0x4105",
+      "SetInstrLen2": "0x441a",
+      "FarCall": "0x179a",
+      "CloneInstrTable": "0x546e",
+      "wInstrField": "0xc427",
+      "wInstrEditLatch": "0xc906"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/highlight.peep",
+    "fold_conditional_trampolines": true
+  }
+]

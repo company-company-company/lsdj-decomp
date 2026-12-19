@@ -1,0 +1,24 @@
+[
+  {
+    "function": "TableScreenUpdate",
+    "source": "tools/match/candidates/luna_bank5_seventh.c",
+    "offset": "0x14967",
+    "size": 321,
+    "symbols": {
+      "wPlayMode": "0xc4d2",
+      "wSongCol": "0xc41d",
+      "wTable": "0xc41b",
+      "ActiveTables": "0xc204", "StepModes": "0xc0c4",
+      "StepPointers": "0xc0bc", "TableStates": "0xc33f",
+      "CurrentValues": "0xc208", "ValueIndices": "0xc210", "SavedValues": "0xc250",
+      "ReadTableStep": "0x4668",
+      "ClearSpriteY": "0x319b",
+      "SetSpriteY": "0x31e0"
+    },
+    "driver": "native",
+    "peephole": "tools/match/screen.peep",
+    "fold_conditional_a_reloads": true,
+    "flags": ["--nogcse"],
+    "fold_conditional_trampolines": true
+  }
+]

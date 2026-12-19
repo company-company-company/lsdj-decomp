@@ -1,0 +1,16 @@
+[
+  {
+    "function": "DrawCmdLetter",
+    "source": "tools/match/candidates/luna_bank5_fifth.c",
+    "offset": "0x142a4",
+    "size": 49,
+    "symbols": {
+      "FxMnemonics": "0x0824",
+      "DrawStringIndexed": "0x2f67"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/screen.peep",
+    "fold_conditional_trampolines": true
+  }
+]

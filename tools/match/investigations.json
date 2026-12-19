@@ -1,0 +1,51 @@
+[
+  {
+    "function": "DrawInstrumentScreen",
+    "source": "tools/match/candidates/instrument_screen.c",
+    "offset": "0xcde7",
+    "size": 477,
+    "symbols": {
+      "BgDigitPalette": "0xff8d",
+      "BgPalette": "0xff8c",
+      "ShadowDigitPal": "0xc566",
+      "ShadowPal": "0xc567",
+      "ReadCurInstrByte": "0x0ae2",
+      "DrawString": "0x2f1e",
+      "DrawStringIndexed": "0x2f67",
+      "Instrument": "0xc576",
+      "InstrField": "0xc427",
+      "InstrFieldCount": "0xc905",
+      "GameboyType": "0xff90",
+      "InstrFieldCounts": "0x40f4",
+      "InstrFieldX": "0x402b",
+      "InstrFieldY": "0x406e",
+      "NameEditBuf": "0xc431",
+      "InstrTypeNames": "0x4fc4",
+      "DebugTrap": "0x1482",
+      "WriteCurrentInstrByte": "0x4000",
+      "MulU8": "0x3894",
+      "FarCall": "0x179a",
+      "FarCallArg": "0x17bb",
+      "FarCallArgPointer": "0x17bb",
+      "DrawSpeechInstrScreen": "0x7108",
+      "ClaimInstrSlot": "0x492a",
+      "CopyInstrName": "0x493b",
+      "DrawPulseInstr": "0x423d",
+      "DrawWaveInstr": "0x474e",
+      "DrawNoiseInstr": "0x4399",
+      "DrawKitInstr": "0x44dd",
+      "DrawAllChanStatus": "0x7072",
+      "InstrScreenFrame": "0x45a7",
+      "GetTilemapAddr": "0x33ab",
+      "GetInstrType2": "0x4679",
+      "GetInstrType": "0x4170",
+      "InstrEnvelopeChanged": "0x4dd7"
+    },
+    "driver": "native",
+    "flags": [
+      "--nogcse"
+    ],
+    "peephole": "tools/match/screen.peep",
+    "fold_conditional_trampolines": true
+  }
+]

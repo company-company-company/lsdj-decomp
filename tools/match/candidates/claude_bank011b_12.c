@@ -1,0 +1,67 @@
+/* Banks 01 + 1B: core UI / project screen helpers (LSDJ 9.4.2). */
+
+extern unsigned char wSramFsFlag;
+extern unsigned char wCloneMode;
+extern unsigned char wSongTranspose;
+extern unsigned char wProjScrollCount;
+extern unsigned char wShadowDigitPal;
+extern unsigned char wShadowPal;
+extern unsigned int wVramCursor;
+extern volatile sfr unsigned char hBgPalette;
+extern volatile sfr unsigned char hBgDigitPalette;
+extern char CloneModeNames[];
+extern char TxtCloneSlim[];
+extern char TxtLoadSaveSong[];
+extern char TxtResetMemory[];
+extern char TxtClockFmt[];
+extern unsigned char FarCallByte(unsigned char bank, unsigned int address) nonbanked;
+extern void FarCall(unsigned char bank, unsigned int address) nonbanked;
+extern unsigned char CheckFileMagic64(void) nonbanked;
+extern void DrawTopBar(void) nonbanked;
+extern unsigned char ReadSongByte(unsigned char bank, unsigned int address) nonbanked;
+extern void DrawString(char *text) nonbanked;
+extern void DrawHexByte(unsigned char value) nonbanked;
+extern void DrawFormat(char *format, ...) nonbanked;
+extern void ProjCommitVram(void) nonbanked;
+extern void DrawFontColorFields(void) nonbanked;
+extern void DrawKeyRepeatField(void) nonbanked;
+extern void DrawPrelistenField(void) nonbanked;
+extern void DrawSyncField(void) nonbanked;
+extern void DrawSyncSubSetting(void) nonbanked;
+extern void DrawDecimalField(unsigned char value) nonbanked;
+extern void ProjDrawSyncFieldHw(void) nonbanked;
+
+void DrawProjectScreen(void) nonbanked {
+    wSramFsFlag = FarCallByte(0x1c, (unsigned int)CheckFileMagic64);
+    FarCall(1, (unsigned int)DrawTopBar);
+    wVramCursor = 0x9846;
+    hBgDigitPalette = wShadowDigitPal;
+    hBgPalette = wShadowPal;
+    ProjCommitVram();
+    wVramCursor = 0x986a;
+    DrawHexByte(wSongTranspose);
+    wVramCursor = 0x98e5;
+    DrawFontColorFields();
+    wVramCursor = 0x98c6;
+    if (!wCloneMode) DrawString(CloneModeNames);
+    else DrawString(TxtCloneSlim);
+    wVramCursor = 0x9911;
+    DrawKeyRepeatField();
+    wVramCursor = 0x992a;
+    DrawPrelistenField();
+    hBgDigitPalette = 4;
+    hBgPalette = 1;
+    wVramCursor = 0x99c0;
+    if (wSramFsFlag) DrawString(TxtLoadSaveSong);
+    else DrawString(TxtResetMemory);
+    wVramCursor = 0x9885;
+    hBgDigitPalette = wShadowDigitPal;
+    hBgPalette = wShadowPal;
+    DrawSyncField();
+    DrawSyncSubSetting();
+    wVramCursor = 0x9a26;
+    DrawFormat(TxtClockFmt, (unsigned int)ReadSongByte(1, 0xbfb6), (unsigned int)ReadSongByte(1, 0xbfb7));
+    DrawDecimalField(ReadSongByte(1, 0xbfb8));
+    ProjDrawSyncFieldHw();
+    wProjScrollCount = 0xff;
+}

@@ -1,0 +1,22 @@
+// A local byte just stored from E still equals E after caller stack cleanup.
+replace {
+lda hl,5(sp)
+ld (hl),e
+lda sp,3(sp)
+ld a,(hl) ; 2
+} by {
+lda hl,5(sp)
+ld (hl),e
+lda sp,3(sp)
+ld a,e
+}
+
+// A local stack store leaves A unchanged; its immediate reload is redundant.
+replace {
+lda hl,2(sp)
+ld (hl),a
+ld a,(hl)
+} by {
+lda hl,2(sp)
+ld (hl),a
+}

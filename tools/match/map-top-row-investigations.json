@@ -1,0 +1,14 @@
+[
+  {
+    "function": "MapDrawTopRow", "source": "tools/match/candidates/map_draw_top_row.c",
+    "offset": "0x14040", "size": 288,
+    "driver": "native", "flags": ["--nogcse"],
+    "peephole": "tools/match/screen.peep", "fold_conditional_trampolines": true,
+    "symbols": {
+      "wMapProjectCol": "0xc901", "wMapSynthCol": "0xc902", "wMapCol": "0xc8ff", "wMapRow": "0xc900",
+      "wLiveMode": "0xc528", "wInstrument": "0xc576", "wVramCursor": "0xc573",
+      "BgDigitPalette": "0xff8d", "BgPalette": "0xff8c", "GetTilemapAddr": "0x33ab",
+      "DrawStringIndexed": "0x2f67", "DrawString": "0x2f1e", "DrawTextField": "0x1298", "ModU8": "0x374a"
+    }
+  }
+]

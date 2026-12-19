@@ -1,0 +1,12 @@
+// A private top-of-stack spill holds A. Both OR forms set Z from that
+// byte and clear N/H/C. Preserve the store, HL and the final A.
+replace {
+lda hl,0(sp)
+ld (hl),a
+xor a,a
+or a,(hl)
+} by {
+lda hl,0(sp)
+ld (hl),a
+or a,a
+}

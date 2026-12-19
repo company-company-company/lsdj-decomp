@@ -1,0 +1,9 @@
+[
+  {
+    "function":"ProjectScreenRefresh",
+    "source":"tools/match/candidates/luna_bank1b_eleventh.c",
+    "offset":"0x6dd7c","size":67,
+    "symbols":{"MapDrawTopRow":"0x4040","GetNextButtons":"0x1cea","hGameboyType":"0xff90","wRedrawPending":"0xc56c","ClearBgTilemap":"0x17fb","ProjectGfxInit":"0x6cd7","DrawProjectScreen":"0x5c17","FarCall":"0x179a"},
+    "driver":"native","flags":["--nogcse"],"peephole":"tools/match/screen.peep","fold_conditional_trampolines":true
+  }
+]

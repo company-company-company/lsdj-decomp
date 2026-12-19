@@ -1,0 +1,25 @@
+// LDH writes do not change A or flags. Reuse an identical byte constant.
+replace {
+ld a,#%1
+ldh %2,a
+ld a,#%1
+} by {
+ld a,#%1
+ldh %2,a
+}
+
+// Loading and pushing a pointer in BC also preserves the byte in A.
+replace {
+ld a,#%1
+ldh %2,a
+ld c,%3
+ld b,%4
+push bc
+ld a,#%1
+} by {
+ld a,#%1
+ldh %2,a
+ld c,%3
+ld b,%4
+push bc
+}

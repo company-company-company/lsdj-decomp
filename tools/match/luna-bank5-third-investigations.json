@@ -1,0 +1,15 @@
+[
+  {
+    "function": "TableInputFlag",
+    "source": "tools/match/candidates/luna_bank5_third.c",
+    "offset": "0x14930",
+    "size": 55,
+    "symbols": {
+      "TableCol": "0xc92f"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/screen.peep",
+    "fold_conditional_trampolines": true
+  }
+]

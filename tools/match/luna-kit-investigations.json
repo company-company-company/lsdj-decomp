@@ -1,0 +1,34 @@
+[
+  {
+    "function": "WriteKitNumber",
+    "source": "tools/match/candidates/luna_kit_WriteKitNumber.c",
+    "offset": "0xd002",
+    "size": 56,
+    "symbols": {
+      "ReadCurInstrByte": "0x0ae2",
+      "WriteCurrentInstrByte": "0x4000"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"]
+  },
+  {
+    "function": "SetInstrType",
+    "source": "tools/match/candidates/luna_adjacent_controls.c",
+    "offset": "0xd128",
+    "size": 89,
+    "symbols": {
+      "ButtonsSame": "0xc408",
+      "InstrField": "0xc427",
+      "InstrFieldCounts": "0x40f4",
+      "WriteCurrentInstrByte": "0x4000",
+      "FarCall": "0x179a",
+      "KitSelectEnsure": "0x50df",
+      "UiDrawTextHw": "0x6cd7",
+      "DrawInstrumentScreen": "0x4de7"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/screen.peep",
+    "fold_conditional_trampolines": true
+  }
+]

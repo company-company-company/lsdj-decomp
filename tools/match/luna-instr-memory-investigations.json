@@ -1,0 +1,29 @@
+[
+  {
+    "function": "ReadInstrByte",
+    "source": "tools/match/candidates/luna_read_instr_byte.c",
+    "offset": "0x0a91",
+    "size": 81,
+    "symbols": {
+      "DebugTrap": "0x1482",
+      "ReadSongByte": "0x14d1"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/return_byte.peep",
+    "fold_conditional_trampolines": false
+  },
+  {
+    "function": "WriteCurrentInstrByte",
+    "source": "tools/match/candidates/luna_write_current_instr_byte.c",
+    "offset": "0xc000",
+    "size": 21,
+    "symbols": {
+      "Instrument": "0xc576",
+      "WriteInstrByte": "0x0953"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "fold_conditional_trampolines": false
+  }
+]

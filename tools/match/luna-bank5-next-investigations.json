@@ -1,0 +1,18 @@
+[
+  {
+    "function": "MapUpdateTopRow",
+    "source": "tools/match/candidates/luna_bank5_next.c",
+    "offset": "0x14000",
+    "size": 64,
+    "symbols": {
+      "MapRow": "0xc900",
+      "MapCol": "0xc8ff",
+      "MapProjectCol": "0xc901",
+      "MapSynthCol": "0xc902"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/screen.peep",
+    "fold_conditional_trampolines": true
+  }
+]

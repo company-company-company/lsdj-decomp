@@ -1,0 +1,12 @@
+[
+  {
+    "function": "SetOAMByte",
+    "source": "tools/match/candidates/oam_byte.c",
+    "offset": "0x3151",
+    "size": 34,
+    "symbols": {"ShadowOAM": "0xdd00", "wOamDirty": "0xcbd1"},
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "fold_conditional_trampolines": true
+  }
+]

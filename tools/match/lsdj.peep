@@ -1,0 +1,33 @@
+replace {
+ld c,a
+ld a,c
+and a,%1
+} by {
+and a,%1
+}
+
+replace {
+ld c,a
+ld a,c
+add a,%1
+} by {
+add a,%1
+}
+
+replace {
+ld b,a
+ld a,b
+add a,%1
+} by {
+add a,%1
+}
+
+replace {
+cp #0x20
+jp nc,%1
+ld c,(hl)
+} by {
+cp #0x20
+jp nc,%1
+ld c,a
+}

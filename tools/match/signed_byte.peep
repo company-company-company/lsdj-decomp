@@ -1,0 +1,24 @@
+// XOR already cleared A and carry; the immediate zero load has no effect.
+replace {
+xor a,a
+ld a,#0x00
+sbc a,c
+ld b,a
+ld a,b
+push af
+} by {
+xor a,a
+sbc a,c
+ld b,a
+push af
+}
+
+// The copy into B leaves A and flags unchanged before the push.
+replace {
+ld b,a
+ld a,b
+push af
+} by {
+ld b,a
+push af
+}

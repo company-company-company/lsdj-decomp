@@ -1,0 +1,562 @@
+; --- Table-screen clipboard strings (db) ---
+61B5 TxtCancelSelect05  ; "CANCEL SELECT"
+6764 TxtPaste05         ; "PASTE"
+72A3 TxtSignalWave      ; "SIGNAL WAVE" (W command / FX usage help)
+
+; Bank $05 -- Table screen. tables[wTable][16], 4 columns in SRAM:
+; envelope $B690 (bank0), transpose $B480, cmd1 $B680, cmd2 $BA80 (bank1).
+4360 GetTableEnvelope  ; editor: read table_envelopes[wTable][step] (song $1690 / SRAM bank0 $B690)
+4491 GetTableTranspose ; editor: read table_transposes[wTable][step] (song $3480 / SRAM bank1 $B480)
+4668 ReadTableStep       ; read the 4 columns (env/transpose/cmd1/cmd2) for table[wTable][step]
+4762 DrawTableScreen     ; screen idx 5: draws the table (env/transpose/cmd cols)
+4967 TableScreenUpdate  ; per-frame visual update (screen idx 5)
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+4000 MapUpdateTopRow            ; recompute wMapProjectCol/wMapSynthCol from wMapCol when on the map middle row
+4167 MapEnterScreen             ; SEL+B screen map: set wCurrentScreen from wMapRow/wMapCol (row0=PROJECT/WAVE/SYNTH, row1=SONG CHAIN PHRASE INSTR TABLE, row2=GROOVE)
+420C MapStartTransition         ; store move direction (1=up 2=right 3=down 4=left) -> wMapMoveDir, reset rSCX/rSCY
+421A MapCancelSelection         ; if select mode (wCursorMode==4) restore pre-selection state before leaving the screen
+42A4 DrawCmdLetter              ; draw an FX command letter cell (FxMnemonics char via DrawStringIndexed; >$13 asserted)
+42E7 TableGetCellA              ; address table column-A cell: base ptr $c447 + wTable*32 + row(arg<16); bounds-checked
+43B7 WriteTableCmd1             ; write cmd (arg<=$13) into the table CMD1 column via wTableCellAPtr (row<16, table<32 asserted)
+442A WriteTableCmd2             ; write cmd into the table CMD2 column via wTableCellBPtr
+44E8 TableReadEnv          ; read table_envelopes[table][row<$10] from SRAM (bounds-checked)
+453B TableGetCellB              ; address table column-B cell: base ptr $c449 + wTable*32 + row(arg<16); bounds-checked
+459E TableReadTrans        ; read table_transposes[table][row<$10] from SRAM (bounds-checked)
+45F1 TableColumnLookup     ; map table column $c92f via ROM tables $42D5/$42DB (uses $c930, $c413); called across the table screen
+472B DrawTableEnv               ; draw a table envelope cell (lo-nibble $F -> hi-nibble + release glyph)
+4930 TableInputFlag             ; return e=flag derived from input code (arg sp+4: 4 or $0a) and column $c92f
+4AA8 TableDrawCursor            ; refresh the table cursor cell (select mode -> TableUpdateScreen; palette by CGB)
+61CA CutCopyTableSelection      ; arg? "CUT" (copy+clear) : "COPY": table selection -> clipboard (clipType 5)
+64A3 TableHandleInput           ; table-screen input/cursor handler ($c411 mode, wCursorX/Y); large
+676A TableUpdateScreen          ; main table-screen update/draw (large; also entered from DrawTableScreen)
+; --- functions called from bank 0 (this bank paged in) ---
+4B5D TableHighlightCell         ; table cursor cell highlight (wTable asserted, select palettes)
+4040 MapDrawTopRow      ; draw the map top-row entries (PROJECT + WAVE/SYNTH) at wMapProjectCol/wMapSynthCol, screen row 15
+61C3 TxtSelect05       ; "SELECT" (pairs with TxtCancelSelect05)
+
+; --- screen-map navigation (SEL+direction) + selection save ---
+4233 MapMoveLeft        ; dec wMapCol, MapEnterScreen, MapStartTransition(4), MapDrawTopRow
+4253 MapMoveRight       ; inc wMapCol, MapEnterScreen, MapStartTransition(2), MapUpdateTopRow
+426A MapMoveUp          ; dec wMapRow, MapEnterScreen, MapStartTransition(1)
+4287 MapMoveDown        ; inc wMapRow (max 2), MapEnterScreen, MapStartTransition(3)
+7208 GetSynthFieldHelp  ; -> bc = help string for the selected synth field (jump table by wSynthCursor)
+743F SaveSelectionState ; wCursorMode/wClipboardType/wSelLeft/Top/Right/... -> $cbd2 save area
+747D RestoreSelectionState ; $cbd2 save area -> wCursorMode/wClipboardType/wSel*
+69BD DrawInstrFieldHelp ; pick + draw the instr-screen bottom help string by wInstrField/arg (TYPE -> TxtHelpInstrType)
+6F38 TxtHelpInstrType   ; "USE PULSE IN PU1/PU2; WAVE/KIT IN WAV; NOISE IN NOI"
+649A TxtCut05                   ; "CUT"
+649E TxtCopy05                  ; "COPY"
+42D5 MapColXTable               ; per-map-column X positions (6 entries, TableUpdateScreen transition)
+42DB MapColWidthTable           ; per-map-column widths/steps (6 entries)
+42E1 MapColFlagTable            ; per-map-column flags (6 entries)
+
+; --- structural local names (loop heads / common exits) ---
+403F .done                ; common exit of MapUpdateTopRow
+420A .done                ; common exit of MapEnterScreen
+4231 .done                ; common exit of MapCancelSelection
+4319 .loop                ; loop head in TableGetCellA
+4384 .loop                ; loop head in GetTableEnvelope
+43F5 .loop                ; loop head in WriteTableCmd1
+445C .loop                ; loop head in WriteTableCmd2
+44B5 .loop                ; loop head in GetTableTranspose
+450C .loop                ; loop head in TableReadEnv
+456D .loop                ; loop head in TableGetCellB
+45C2 .loop                ; loop head in TableReadTrans
+4636 .loop                ; loop head in TableColumnLookup
+4664 .done                ; common exit of TableColumnLookup
+4678 .loop                ; loop head in ReadTableStep
+4760 .done                ; common exit of DrawTableEnv
+47D9 .loop                ; loop head in DrawTableScreen
+4824 .loop2               ; loop head in DrawTableScreen
+492C .done                ; common exit of DrawTableScreen
+4965 .done                ; common exit of TableInputFlag
+4AA4 .done                ; common exit of TableScreenUpdate
+4B59 .done                ; common exit of TableDrawCursor
+4F1F .loop                ; loop head in TableHighlightCell
+508E .loop2               ; loop head in TableHighlightCell
+5251 .loop3               ; loop head in TableHighlightCell
+53BD .loop4               ; loop head in TableHighlightCell
+556B .loop5               ; loop head in TableHighlightCell
+56E3 .loop6               ; loop head in TableHighlightCell
+58C5 .loop7               ; loop head in TableHighlightCell
+5A3B .loop8               ; loop head in TableHighlightCell
+5F34 .loop9               ; loop head in TableHighlightCell
+5FD2 .loop10              ; loop head in TableHighlightCell
+61B1 .done                ; common exit of TableHighlightCell
+6265 .loop                ; loop head in CutCopyTableSelection
+6291 .loop2               ; loop head in CutCopyTableSelection
+6496 .done                ; common exit of CutCopyTableSelection
+652E .loop                ; loop head in TableHandleInput
+6550 .loop2               ; loop head in TableHandleInput
+6760 .done                ; common exit of TableHandleInput
+681B .loop                ; loop head in TableUpdateScreen
+687B .loop2               ; loop head in TableUpdateScreen
+692C .loop3               ; loop head in TableUpdateScreen
+6957 .loop4               ; loop head in TableUpdateScreen
+69B9 .done                ; common exit of TableUpdateScreen
+6D21 .done                ; common exit of DrawInstrFieldHelp
+
+; --- structural local names (loop heads / common exits) ---
+4B85 .notA                ; wButtons == case in TableHighlightCell
+4E70 .right               ; wButtons == case in TableHighlightCell
+4E89 .left                ; wButtons == case in TableHighlightCell
+4EA1 .up                  ; wButtons == case in TableHighlightCell
+4EBB .down                ; wButtons == case in TableHighlightCell
+
+
+
+; --- first-action / assert local names ---
+400C .checkMapCol
+4028 .setMapProjectCol
+4035 .setMapProjectColb
+417D .checkMapProjectCol
+4190 .checkMapSynthCol
+41A3 .setCurrentScreen
+41AB .clearMapCol
+41CE .setCurrentScreenb
+41D6 .setCurrentScreenc
+41DE .setCurrentScreend
+41E6 .setCurrentScreene
+41EE .checkInstrument
+41FE .setCurrentScreenf
+4205 .setCurrentScreeng
+4243 .ok
+427A .ok
+4297 .ok
+4303 .ok
+430F .okb
+436E .ok
+437A .okb
+43D3 .ok
+43DF .okb
+43EB .okc
+4446 .ok
+4452 .okb
+449F .ok
+44AB .okb
+44F6 .ok
+4502 .okb
+4557 .ok
+4563 .okb
+45AC .ok
+45B8 .okb
+4771 .ok
+481A .setVramCursor
+48CA .loadTableRow
+4949 .checkTableCol
+49C6 .loadSongCol
+49E3 .loadSongColb
+4ABA .checkGameboyType
+4B06 .checkTableCol
+4B36 .setTableCellAPtr
+4B49 .setTableCellAPtrb
+4B6C .ok
+4B90 .checkButtons
+4C0B .checkCursorMode
+4C54 .drawTableScreen
+4C68 .checkAPressEnabled
+4CBB .setTableCellAPtr
+4CCB .checkTableCol
+4D61 .checkTableColb
+4DA8 .incDrawStep
+4E19 .incDrawStepb
+4E81 .tableDrawCursor
+4E95 .decTableCol
+4EB3 .tableDrawCursorb
+4ECD .tableDrawCursorc
+4ED5 .checkCursorModeb
+4F58 .setTableCellAPtrb
+4F6B .setTableCellAPtrc
+5064 .checkTableColc
+50C0 .loadSelectDigitPal
+5207 .checkCursorModec
+528A .setTableCellAPtrd
+529D .setTableCellAPtre
+5367 .checkTableCold
+53EE .loadSelectDigitPalb
+5521 .checkCursorModed
+55A4 .setTableCellAPtrf
+55B7 .setTableCellAPtrg
+56B9 .checkTableCole
+5714 .loadSelectDigitPalc
+57FB .checkSongCol
+581B .checkSongColb
+587B .checkCursorModee
+58FE .setTableCellAPtrh
+5911 .setTableCellAPtri
+59E5 .checkTableColf
+5A6C .loadSelectDigitPald
+5B41 .checkSongColc
+5B5E .checkSongCold
+5BBE .checkTable
+5BC8 .setMsgStrPtr
+5BD8 .checkTableb
+5BE1 .setMsgStrPtrb
+5BF1 .checkTablec
+5C00 .setTable
+5C05 .setMsgStrPtrc
+5C15 .loadTable
+5C24 .setTableb
+5C29 .setMsgStrPtrd
+5C39 .checkAPressEnabledb
+5C90 .setSelLeft
+5CD3 .setSelLeftb
+5D16 .setSelLeftc
+5DAD .setSelLeftd
+5E41 .drawTableScreenb
+5E49 .checkCursorModef
+5E74 .checkClipboardType
+5E82 .checkTableColg
+5E92 .tableColumnLookup
+5EA0 .checkButtonsSame
+5EC0 .checkButtonsSameb
+5EE8 .checkButtonsSamec
+5F0F .checkButtonsSamed
+606F .checkButtonsSamee
+6097 .checkCursorModeg
+60B6 .checkSelectHeld
+6115 .setSelTop
+6155 .setSelLefte
+616C .setSelectHeld
+6210 .comparePtrBytes
+622F .checkSelLeft
+623C .checkSelRight
+6249 .checkSelRightb
+6256 .incSelRight
+6350 .setTableCellAPtr
+6396 .setTableCellAPtrb
+63DC .setTableCellAPtrc
+6422 .setTableCellAPtrd
+6475 .loadSelLeft
+64D9 .loadSelBottom
+64F2 .checkSelLeft
+650D .checkSelLeftb
+6527 .loadSelTop
+6631 .setTableCellAPtr
+666E .setTableCellAPtrb
+66BB .setTableCellAPtrc
+6707 .setTableCellAPtrd
+6740 .incTableRow
+6779 .loadSelLeft
+69FA .checkInstrField
+6AC5 .checkInstrFieldb
+6BA5 .checkInstrFieldc
+6C70 .checkInstrFieldd
+729B .ok
+745B .setSavedSelTop
+
+
+; --- full local naming (block signature) ---
+40B2 .cont
+40B4 .drawStringIndexed
+40D3 .cont_2
+40D5 .drawStringIndexed_2
+41FC .setCurrentScreen_2
+42C9 .cont
+42CB .drawStringIndexed
+431E .step
+435B .cont
+4389 .index
+43FA .step
+4461 .step
+44BA .index
+4511 .index
+4572 .step
+45C7 .index
+4609 .loadTableCol
+467D .index
+4756 .drawHexByte
+47F9 .add16
+48FC .cont
+48FE .cont_2
+4944 .ret01
+4956 .cont
+4957 .cont_2
+4963 .cont_3
+498D .clearSpriteY
+49AB .loadSongCol_2
+4A12 .loadSongCol_3
+4A55 .loadSongCol_4
+4A7A .setSpriteY
+4AC7 .cont
+4AC9 .loadTableCol
+4B86 .setDrawStep
+4C63 .ret01
+4CFD .loadTableRow
+4D2F .loadTableRow_2
+4D6F .cont
+4D71 .setCursorButtonHold
+4DC7 .checkArg
+4DDC .loadTableRow_3
+4E6B .ret01_2
+4F0A .setTableRow
+4F18 .cont_2
+4F7B .loadTableCol
+4FCD .tableReadEnv
+4FFD .setTableRow_2
+5007 .tableReadTrans
+5036 .cont_3
+5072 .cont_4
+5074 .setCursorButtonHold_2
+50F1 .cont_5
+5114 .tableGetCellB
+5143 .tableGetCellB_2
+5177 .add16
+5186 .add16_2
+5195 .checkArg_2
+51A4 .cont_6
+51AB .checkArg_3
+51BC .cont_7
+51C2 .cont_8
+51C5 .writeTableCmd2
+51F8 .cont_9
+5202 .ret01_3
+523C .setTableRow_3
+524A .cont_10
+52AD .loadTableCol_2
+52FF .tableReadEnv_2
+5314 .drawTableEnv
+532E .setTableRow_4
+5338 .tableReadTrans_2
+5375 .cont_11
+5377 .setCursorButtonHold_3
+53A8 .cont_12
+541F .cont_13
+5442 .tableGetCellB_3
+5471 .tableGetCellB_4
+54A1 .add16_3
+54B0 .checkArg_4
+54BF .cont_14
+54C6 .checkSongCol_2
+54D6 .cont_15
+54DC .cont_16
+54DF .writeTableCmd2_2
+5512 .cont_17
+551C .ret01_4
+5556 .setTableRow_5
+5564 .cont_18
+55C7 .loadTableCol_3
+5619 .tableReadEnv_3
+5649 .tableReadTrans_3
+5664 .cont_19
+5666 .drawHexByte
+568B .cont_20
+56C7 .cont_21
+56C9 .setCursorButtonHold_4
+5745 .cont_22
+5768 .tableGetCellB_5
+5797 .tableGetCellB_6
+57D0 .cont_23
+57E2 .cont_24
+57F4 .checkSongCol_3
+580D .checkArg_5
+5829 .cont_25
+582B .cont_26
+5833 .cont_27
+5839 .writeTableCmd2_3
+586C .cont_28
+5876 .ret01_5
+58B0 .setTableRow_6
+58BE .cont_29
+5921 .loadTableCol_4
+5973 .tableReadEnv_4
+59A3 .tableReadTrans_4
+59BE .cont_30
+59C0 .drawHexByte_2
+59F3 .cont_31
+59F5 .setCursorButtonHold_5
+5A26 .cont_32
+5A9D .cont_33
+5AC0 .tableGetCellB_7
+5AEF .tableGetCellB_8
+5B28 .cont_34
+5B3A .checkSongCol_4
+5B53 .checkSongCol_5
+5B6C .cont_35
+5B6E .cont_36
+5B76 .cont_37
+5B7C .writeTableCmd2_4
+5BAF .cont_38
+5BB9 .ret01_6
+5D55 .loadTableRow_4
+5DEC .loadTableRow_5
+5EAD .farCall
+5ED0 .ret01_7
+5ED5 .farCall_2
+5F25 .setTable_2
+5F3C .step
+5FB5 .loadTableCol_5
+5FDA .step_2
+6050 .farCall_3
+612C .cont_39
+617F .showMessage
+61AF .cont_40
+61D9 .cont
+61E8 .cont_2
+61ED .showMessage
+6281 .cont_3
+6282 .cont_4
+62AE .setTableCol
+62E4 .tableReadEnv
+631A .tableReadTrans
+6465 .cont_5
+646F .setSelLeft
+64C8 .cont
+64CB .setSelLeft
+6509 .checkSelLeft_2
+6524 .setSelTop
+656E .cont_2
+656F .cont_3
+657D .add16
+65AB .getScreenScratchCell2
+65CD .getScreenScratchCell2_2
+65EF .getScreenScratchCell2_3
+6624 .cont_4
+6625 .setTableCellAPtr_2
+6641 .loadTableRow
+6654 .setTableCellAPtr_3
+667E .getScreenScratchCell2_4
+66A1 .setTableCellAPtr_4
+66CB .getScreenScratchCell2_5
+66ED .setTableCellAPtr_5
+6717 .getScreenScratchCell2_6
+6736 .incTableRow_2
+674F .setSelLeft_2
+67E7 .cont
+67E9 .cont_2
+6807 .cont_3
+6808 .checkArg
+6817 .cont_4
+6818 .cont_5
+6827 .cont_6
+682A .add16
+6840 .cont_7
+6842 .cont_8
+6887 .cont_9
+688A .add16_2
+68D3 .cont_10
+68E3 .cont_11
+68E7 .cont_12
+6917 .cont_13
+6921 .cont_14
+6927 .cont_15
+6975 .cont_16
+6979 .cont_17
+69B3 .cont_18
+69DB .add16
+6A3F .cont
+6A49 .cont_2
+6A53 .cont_3
+6A5D .cont_4
+6A68 .cont_5
+6A72 .cont_6
+6A7C .cont_7
+6A87 .cont_8
+6A91 .cont_9
+6A9B .cont_10
+6AA6 .cont_11
+6AB1 .cont_12
+6ABB .checkInstrField_2
+6B07 .cont_13
+6B11 .cont_14
+6B1B .cont_15
+6B25 .cont_16
+6B2F .cont_17
+6B3A .cont_18
+6B44 .loadInstrument
+6B64 .cont_19
+6B6F .cont_20
+6B7A .cont_21
+6B85 .cont_22
+6B90 .cont_23
+6B9B .checkInstrField_3
+6BF0 .cont_24
+6BFB .cont_25
+6C06 .cont_26
+6C10 .cont_27
+6C1A .cont_28
+6C24 .cont_29
+6C2F .cont_30
+6C3A .cont_31
+6C45 .cont_32
+6C50 .cont_33
+6C5B .cont_34
+6C66 .checkInstrField_4
+6CAC .cont_35
+6CB6 .cont_36
+6CC0 .cont_37
+6CCA .cont_38
+6CD4 .cont_39
+6CDE .cont_40
+6CE9 .cont_41
+6CF4 .cont_42
+6CFE .cont_43
+6D08 .cont_44
+6D0F .showMessage
+6D9C .cont_45
+6DB4 .cont_46
+6DB6 .step
+6DB8 .step_2
+6DCC .cont_47
+6DCD .cont_48
+6DCF .cont_49
+6DE2 .cont_50
+6DE9 .cont_51
+6E02 .cont_52
+6E03 .step_3
+6E05 .step_4
+6E19 .cont_53
+6E1A .cont_54
+6E1C .cont_55
+6E2F .cont_56
+6E36 .cont_57
+6E52 .cont_58
+6E6A .cont_59
+6E7F .cont_60
+6E84 .step_5
+6E88 .cont_61
+6EA3 .cont_62
+6EAA .cont_63
+6EB2 .cont_64
+6EBC .cont_65
+6EBF .cont_66
+6EC2 .cont_67
+6EC9 .cont_68
+6ECB .cont_69
+6EDD .cont_70
+6EE4 .cont_71
+6F03 .cont_72
+6F10 .cont_73
+6F15 .step_6
+6F2D .cont_74
+6F37 .cont_75
+7250 .cont
+7258 .cont_2
+7260 .cont_3
+7268 .cont_4
+7270 .cont_5
+7278 .cont_6
+7280 .cont_7
+7288 .cont_8
+7290 .cont_9
+7298 .showMessage
+6FB9 TxtHelpTransposePu2        ; "TRANSPOSE FOR PU2"
+6FE4 TxtHelpDetune              ; "DETUNE UP/DOWN"
+6FF3 TxtHelpWaveToPlay          ; "WAVE TO PLAY"
+70C0 TxtHelpNumSteps            ; "NUMBER OF STEPS"
+70D0 TxtHelpFirstLoopStep       ; "FIRST STEP TO LOOP"
+7114 TxtHelpStartLoop           ; "START POSITION/LOOP POINT"
+712E TxtHelpSoundLength         ; "SOUND LENGTH; ALL=PLAY ALL"
+7149 TxtHelpKitLoopMode         ; "OFF=NO LOOP; ON=LOOP..."
+718F TxtHelpSpeed               ; "FULL/HALF SPEED"
+719F TxtHelpSampleMix           ; "SAMPLE MIX MODE..."
+71CE TxtHelpSafeMode            ; "SAFE=AVOID RANDOM MUTE..."
+71F4 TxtHelpVibShape            ; "V CMD VIBRATO SHAPE"
+72D9 TxtHelpFilterType          ; "LOW-PASS, HIGH-PASS..."
+7304 TxtHelpDistMode            ; "DISTORTION. CLIP..."
+7361 TxtHelpCompress            ; "COMPRESS WAVE HORIZONTALLY"
+737C TxtHelpSignalVol           ; "SIGNAL VOLUME"
+738A TxtHelpCutoff              ; "FILTER CUTOFF FREQUENCY"
+73A2 TxtHelpResonance           ; "RESONANCE CONTROL..."
+73EA TxtHelpLimit               ; "LIMIT SIGNAL VERTICALLY..."

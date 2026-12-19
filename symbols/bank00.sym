@@ -1,0 +1,911 @@
+; Bank 0 symbol map for tools/disasm.py (--symbols).
+; Format: ADDR Name   (hex address, then RGBDS label). ';' starts a comment.
+; Names verified by control-flow + hardware-register analysis; see
+; docs/functionality.md. Update here, then regenerate src/bank00.asm.
+
+0010 BitMasks           ; [8]+[8] single-bit masks 1<<(7-i) then 1<<i (bit select; used by bank02 $637C/$63A7)
+1760 ReadKitSampleName  ; (kitbank, sampleIdx) -> copy the 3-char sample name at [kitBank $4022 + idx*3] into wSampleNoteString (switches ROM bank)
+2CA1 DrawTempoField     ; set VRAM cursor $9891 + BG/digit palettes, then draw the tempo (GetTempoTimerValue)
+17EC WriteVramByteSafe  ; (vramAddr, value) -> spin until rSTAT allows VRAM access, then [vramAddr]=value
+2D7B DrawFieldValue     ; draw a value formatted by its type: string / hex byte (DrawHexByte) / pulse duty (DrawPulseDuty)
+158F SelectKit1Sample   ; init kit voice 1: bank + sample-table lookup -> loop window/read ptr/clamps (wKit1*)
+1676 SelectKit2Sample   ; init kit voice 2 (wKit2*); speech uses allophone banks
+338C ResetDisplayState   ; ReinitDisplay, then clear tile-loader alloc + state ($cbe5/$cbfb/$cbfc)
+336F LoadTilesDispatch   ; route a tile-slot arg to LoadTilesToVram / SetTileLoadReq
+148B DebugNop            ; `ld b,b; ret` -- no$gmb/BGB debug marker (no-op at runtime)
+0908 GetScreenScratchCell  ; return &($C57A screen-scratch buffer)[42*row]; bounds row<6, col<42
+07DA GetScreenScratchCell2 ; duplicate accessor of the $C57A scratch buffer
+0D8B ComparePtrBytes     ; read the bytes at two 16-bit pointer args and compare (sbc)
+33EB Random16            ; 16-bit LCG: seed = seed*17 + $5C93 (wRngSeedHi/Lo); returns de
+3818 SeedRandom16        ; seed the Random16 LCG from a 16-bit stack arg
+0B54 LoadBank1EBlock     ; page in bank $1E and process 32 items from a pointer arg
+337D RequestTileSlot     ; wrap SetTileLoadReq for a tile-slot arg
+36CF StringLength              ; return the length of the NUL-terminated string at a pointer arg (16-bit)
+325E OrBitsIntoDaBuffer  ; OR flag bits into the $DA00/$DA4F allocation buffer
+3052 ReloadEnvCounterPu1 ; wEnvCounterPu1 = ExpoCurve16[wEnvSpeedPu1] (de = speed ptr, counter = de+1)
+3099 ReloadEnvCounterPu2 ; wEnvCounterPu2 = ExpoCurve16[wEnvSpeedPu2]
+30D4 ReloadEnvCounterNoi ; wEnvCounterNoi = ExpoCurve16[wEnvSpeedNoi]
+3295 UploadTilesToVram  ; rSTAT-gated copy of 128 tile bytes ($DA40 -> VRAM $8060)
+2CC3 DrawChannelHeader   ; draw the channel/column header at VRAM $9811, dispatched on wSongCol (0-3)
+0150 Start              ; init: di, stack=$E000, clear WRAM/HRAM, save boot regs
+0824 FxMnemonics        ; "-ABCDEFGHKLMOPRSTVWZ": phrase/table command letters indexed by command byte (0='-'=none); FxCommandTable order
+0DDB InitAndLoadSong    ; second-stage boot (runs once before MainLoop): SwitchToDoubleSpeed, ClearBgTilemap, init subsystems, load the working song (bank1 $4CF1/$4848) or ResetWorkState if empty, set palettes + load song properties
+1377 MainLoop           ; poll ready flags, then process a frame (-> L0ED6)
+1CFF LoadSyncSetting    ; read song sync property ($BFBD) -> $CB66/$CB67
+254C ScreenDrawDispatch ; jp table $2563 indexed by wCurrentScreen ($C401): per-screen draw
+2560 ScreenDrawTable    ; 15x jp: screen index -> "select bank N; call draw; ret"
+; --- per-screen draw dispatch stubs (select bank, call the screen's draw) ---
+2590 DrawDispatch_Phrase     ; idx 1 -> bank $04:$4CE5 (Phrase: note/instr/cmd/val grid)
+259F DrawDispatch_Groove     ; idx 2 -> bank $1D:$41DA (reads grooves)
+25AE DrawDispatch_Chain      ; idx 3 -> bank $06:$5947 (chain_transp, 2 cols)
+25BD DrawDispatch_Song       ; idx 4 -> bank $07:$4574 (Song: 4-channel sequence)
+25CC DrawDispatch_Table      ; idx 5 -> bank $05:$4762 (table_env)
+25DB DrawDispatch_Instrument ; idx 6 -> bank $03:$4DE7 (Instrument: reads instruments 119x)
+25ED DrawDispatch_Wave       ; idx 8 -> bank $06:$4F18 (wave_frames, copy/paste)
+25FC DrawDispatch_Project    ; idx 9 -> bank $1B:$5C17 (DrawProjectScreen)
+260B DrawDispatch_Synth      ; idx 10 -> bank $1D:$68AB (synth params)
+261D DrawDispatch_Word       ; idx 12 -> bank $06:$41A2 (words / speech)
+262C DrawDispatch_File       ; idx 13 -> bank $1C:$57BB (save/load filesystem)
+263B DrawDispatch_Help       ; idx 14 -> bank $1B:$4A62 (help text)
+2648 ScreenUpdateDispatch ; per-frame per-screen update for screens 1-5 (table $268D)
+268A ScreenUpdateTable  ; 5x jp: screen 1-5 -> "select bank N; call update; ret"
+2699 UpdateDispatch_Phrase ; idx 1 -> bank $1F:$648F (PhraseScreenUpdate)
+26A8 UpdateDispatch_Groove ; idx 2 -> bank $1D:$4215 (GrooveScreenUpdate)
+26B7 UpdateDispatch_Table  ; idx 5 -> bank $05:$4967 (TableScreenUpdate)
+26C6 UpdateDispatch_Chain  ; idx 3 -> bank $06:$5A62 (ChainScreenUpdate)
+26D5 UpdateDispatch_Song   ; idx 4 -> bank $07:$47AA (SongScreenUpdate)
+0061 CrashTrampoline            ; trampoline: select ROM bank 1, jp CrashHandler ($794B)
+0391 TimerHandler       ; timer IRQ body: sound/playback engine tick
+0662 TimerHandlerReturn ; timer IRQ epilogue: restore regs, wait rSTAT, reti
+0ED6 ProcessInput       ; MainLoop input handler: drain the button queue (GetNextButtons) and dispatch to the current screen
+1CEA GetNextButtons     ; dequeue next button state from the input ring ($CE00[wButtonReadIdx++]) -> e; stops at wButtonWriteIdx
+2B8A HandleButtonEvent  ; process one button event: latch A/B/Select held flags (wAHeld/wBHeld/wSelectHeld) from wButtons, then HandleInputCombos + DispatchScreenInput, OR their results
+2717 HandleInputCombos  ; global/B-held button-combo handling before per-screen dispatch (skipped on screens 7/8/9/$0D/$0E) -> e
+2A6E DispatchScreenInput ; jump table by wCurrentScreen (0-$0E, table $2A86) -> the current screen's input handler in its bank
+2BC1 GetTempoTimerValue ; -> de = tempo timer value: wTempoMode 1/2/3 -> fixed CGB/DMG presets, else derived from wTempo (BPM)
+2C39 DrawTempo          ; draw the tempo at the VRAM cursor: special label for wTempoMode 1/2/3, else the BPM number (DrawFormat "%d", wTempo)
+2D1F DrawPulseDuty      ; draw the pulse WAVE/duty field (top 2 bits of the instr byte) as one of 4 two-tile waveform glyphs
+183A VBlankHandler      ; reloads rTIMA from tempo ($C578), can raise timer IRQ
+34AF SerialHandler      ; Game Boy sync RX: rSB -> $CBDD, mode in $CBDE
+18BF ReadJoypad         ; standard d-pad/button matrix read
+348D display_off       ; GBDK display_off: wait VBL (rLY), clear rLCDC bit7 (byte-exact match)
+34A4 OAMDMARoutine      ; OAM DMA (source $DD00); copied to HRAM and called there
+3151 SetOAMByte         ; write byte (sp+6) to wOamBuffer+offset(sp+4) only if changed; set wOamDirty (-> OAM DMA next frame)
+; marker/cursor sprite field setters (sprite group at OAM byte $0C+; offset = index*4 + field), used by every editor screen's draw code
+31E0 SetSpriteY         ; OAM Y = row*8+$20; rows >15 become row=$FC first, wrapping final Y to 0 (hidden)
+31B2 SetSpriteX         ; OAM X of sprite (arg) = col*8 + $08
+319B ClearSpriteY       ; OAM Y of sprite (arg) = 0 (move off-screen / hide)
+3219 SetSpriteTile3     ; OAM tile of sprite (arg) = $03
+3230 SetSpriteTile4     ; OAM tile of sprite (arg) = $04
+3247 SetSpriteAttr      ; OAM attr of sprite (arg) = value (arg2)
+3173 PositionWavSprites ; set OAM Y=$68 for sprites 0,1,2 -- the WAV channel's on-screen wave display (right edge, tiles $00-$02); only when the WAV channel is active (ResetScreenSprites)
+30DA ClearSprites012    ; zero OAM Y of sprites 0,1,2 (wOamBuffer +0/+4/+8)
+30E9 ClearMarkerSprites ; zero OAM Y of the marker sprite group (sprites 3+, wOamBuffer $0C+) before a redraw
+1500 ReadSongBytes      ; bulk copy from SRAM (bank, src) into a RAM dest buffer (e.g. a chain row)
+3A25 ResetWorkState     ; reset all runtime state to defaults: per-channel sequencer ptrs (read ptr=$0140, rows=$FF, instr/table/groove=0) + editor cursors + wCurrentScreen=SONG; e.g. when a song load comes back empty
+14D1 ReadSongByte       ; (bank,addr): di, select SRAM bank + enable RAM, read [de], reti
+14EB ReadSongByteRaw    ; like ReadSongByte but no di/reti (caller already holds IRQ off)
+158C WaitInterrupt     ; halt;nop;ret -- wait for the next interrupt (frame sync)
+1799 CallHL             ; `jp hl` trampoline (gbz80 has no `call hl`); FarCall uses it to call the target in hl
+179A FarCall            ; banked call: caller pushes (addr, bank); switch ROM bank, call addr, restore
+17BB FarCallArg         ; like FarCall but also passes one byte argument to the callee
+1574 WriteSongByte      ; (bank,addr,val): select SRAM bank + enable RAM, write [de] (write side of ReadSongByte)
+; --- screen-drawing helpers (VRAM cursor $C574/$C575, string src $C564/$C565) ---
+24DA RedrawScreen       ; full redraw of the current screen: ResetScreenSprites, clear tilemap (CGB), then per-screen draw passes across banks (1 $6CD7, 5 $4040, ...) by wCurrentScreen
+24A5 ResetScreenSprites ; before a redraw: clear marker sprites (ClearSprites012 + ClearMarkerSprites), or position sprites 0/1/2 (L3176) when the WAV channel is active
+0DBC ShowMessage        ; copy the string arg into wStrBuffer and trigger the on-screen message/popup (bank1 $74F7 sets wMsgStrPtr -> wStrBuffer); 47 callers
+2EAA DrawTileRun        ; draw a run of `count` UI tiles at (col,row): type 0 = cursor arrow (tile $03), 1 = blank (tile $48), else solid block (tile $8D)
+2F65 DrawStringTile20   ; DrawStringIndexed entry with offset $20: draw the tile at wStringSrc+$20 to the VRAM cursor
+2F1E DrawString         ; draw a NUL/len string to the VRAM tilemap cursor
+2F67 DrawStringIndexed  ; draw from the string source at a byte offset
+2E30 DrawHexByte        ; draw byte A as two hex digits at the cursor
+2E6A DrawByte           ; draw a byte (stack arg) at the cursor
+351C DrawNumber         ; draw 16-bit value (sp+4) in base (sp+6) with optional minus sign (sp+8); recursive (high digit first), digit table $35B1 "0123456789ABCDEF"
+35B4 DrawFormat         ; printf-style draw of format string (sp+7) + varargs to the VRAM cursor: %c char, %d/%u signed/unsigned decimal & %x hex (via DrawNumber), %s string
+1298 DrawTextField      ; draw a positioned text field
+17E1 AnyChanFlagSet     ; e = nonzero if any of the 4 per-channel bytes $C423-$C426 is set (chain-screen per-channel state; caller resets the $C68C idle counter on activity)
+17FB ClearBgTilemap     ; fill the visible 20x18 BG tilemap ($9800) with tile 0, rSTAT-gated
+; --- dynamic VRAM tile loader: queue of tile-graphics load requests ($CBE6 table, $CBE4 slot counter) ---
+32E0 LoadTilesToVram    ; LCD off: register a tile-graphics source (de) in a free $CBE6 slot, alloc VRAM tile slots ($CBE4), load via CopyTileData, restore LCD
+3362 SetTileLoadReq     ; store a 3-byte tile-load request from [hl]: $CBE1 slot/flags, $CBE2:3 source pointer
+331D CopyTileData       ; copy a queued tile's 16-byte graphics to VRAM tile data ($9000 + $CBE1*16), rSTAT-gated (falls into the $32AD copy loop)
+33C7 ReinitDisplay      ; ensure LCD on with standard rLCDC config (cycle off via display_off if needed; BG on, $9800 map, $8800 tiles) + ResetTileLoader
+33DE ResetTileLoader    ; reset tile-loader state: clear $CBF7/$CBF8, set wTileLoadNow=2 (immediate-copy mode)
+39BF CopyToBgTilemap    ; copy a tile block from a source ptr into the active BG tilemap (stack args: col, row, src, len) -> CopyToBgTilemapCore
+39E4 CopyToBgTilemapCore ; worker: dest = active BG map ($9800/$9C00 per rLCDC bit3) at (col d,row e); rSTAT-gated byte copy from bc
+; --- defensive checks ---
+0953 WriteInstrByte     ; write value (sp+8, <4) to instruments[instr][field]: bank1 $B080 + instr*$10 + field
+0A91 ReadInstrByte      ; read instruments[instr][field]: SRAM bank1 $B080 + instr*$10 + field (asserts instr<$40, field<$10)
+0AE2 ReadCurInstrByte   ; ReadInstrByte([$C576] current instrument, field)
+0AF6 ReadSeqByte        ; read song sequence song[step][channel]: bank0 $B290 + step*4 + channel (step<$C0, channel<4)
+2141 ReadChainByte      ; read chain[chain(sp+6)][field(sp+7)] from SRAM $A080 + chain*32 + field (via ReadSongByteRaw)
+1478 KitIndexToBank     ; map a kit index to its physical ROM bank: +8 (kits start at bank $08), +5 more if >= $1B to skip the code banks $1B-$1F
+0D4C ReadKitName        ; copy the 6-char kit name (kit bank $4052, via KitIndexToBank) into wSampleNoteString
+; SDCC banked-call thunk family (bc-addr style: save bank, switch, jp hl, restore),
+; one per (arg-count, return-type). The sp-addr style lives at FarCall/FarCallArg.
+0BFE FarCallByte        ; 0 args, returns byte (e)
+0C29 FarCallArgByte     ; 1 byte arg, returns byte (e)
+0C5A FarCallArg2V       ; 2 byte args, void
+0C8F FarCallArg2        ; 2 byte args, returns byte (e)
+0CC5 FarCallArg3        ; 3 byte args, void
+0CFE KitExists          ; (kit index) -> e=1 if a kit is present at KitIndexToBank(index): switch to that bank, check [$4000:01]==$6040 (was mislabeled FarCallByteAlt -- it reads $4000, not a FarCall)
+2106 ReadSeqByteRaw     ; ReadSeqByte via ReadSongByteRaw (bank0 $B290)
+1482 DebugTrap          ; assert/debug trap (ld b,b BGB marker + rst $38), fires once via $C7AF
+
+; --- Sound engine: per-channel pitch slide / vibrato / frequency (TimerHandler tick) ---
+0762 LoadWaveRam        ; fast-copy the 16-byte staged waveform (hWavUploadBuf $FFA0) into WAV wave RAM ($FF30) with rAUD3 off (SP-pop trick), then re-enable + retrigger rAUD3 and restore freq
+066D SndModWavFreq      ; WAV ch direct-frequency modulation: wChanFreq+4 += wChanPitchRate+4; if vibrato active apply wChanVibOffset+4 (steps WAV vib via SndApplyWavVibrato, then halved offset)
+1AFF SndApplyWavVibrato ; apply WAV-channel vibrato: if wChanVibSpeed+5, compute offset (SndCalcVibOffset) -> wChanVibOffset+4/5 and advance vib phase $C30C; shared by SndStepPitchVibWav + SndModWavFreq
+1815 TickWorkTimeClock   ; bump saturating counter $C9AA (<$80), advance wWorkTimeAccum ($C69D); wrap at $0E00 -> wWorkTimeTicks ($C577), clear $C68B
+20DB HandleTooBusy       ; CPU-overload handler (redraw backlog overflowed while playing): reset playback (bank2 $710E: exit live mode + sound reinit) and ShowMessage "TOO BUSY!"
+1986 SndCalcVibOffset    ; eval vibrato/mod waveform: (phase>>2)+e indexes ctrl table $0200; bit7 -> negate; dispatch via $0300 -> signed offset in hl
+19A1 SndCalcVibOffsetNeg ; SndCalcVibOffset bit7-set helper: complement A then dispatch via $0300
+19A6 SndStepPitchVibPU1  ; ch0: accumulate wChanPitchRate->wChanPitchCur, clamp to wChanPitchTarget (-> SndUpdatePitchModFlagPU1); advance vib phase $C308 -> wChanVibOffset
+1A26 SndStepPitchVibPU2  ; ch1: as PU1 for +2/+3 offsets (-> SndUpdatePitchModFlagPU2); vib phase $C30A -> wChanVibOffset+2
+1AA7 SndStepPitchVibWav  ; ch2: as PU1 for +4/+5 offsets (-> SndUpdatePitchModFlagWav); vib phase $C30C -> wChanVibOffset+4
+1CBA SndStepPitchVibNoi  ; ch3 (noise): vibrato via SndCalcVibOffset then >>5 scale; advance vib phase $C30E (no period table)
+1B28 SndInterpPeriod     ; note(d)+frac(e) -> 16-bit period(de) from table at wChanPeriodTablePtr(bc), fractional interpolation; octave-wrap special cases ($6C/$B6/$F8/$FF)
+1BA7 SndWriteFreqPU1     ; ch0: wChanOutNote+transpose[$C174]+finetune+vib+pitch -> SndInterpPeriod -> wChanFreq + rAUD1LOW/HIGH/LEN
+1BF6 SndWriteFreqPU2     ; ch1: like PU1 -> wChanFreq+2 + rAUD2LOW/HIGH/LEN
+1C3D SndWriteFreqWav     ; ch2: like PU1 -> wChanFreq+4 + rAUD3LOW/HIGH (rAUD3LEN=0)
+1C7C SndUpdatePitchModFlagCur ; dispatch by hSoundCh -> SndUpdatePitchModFlag{PU1 (ch0),PU2 (ch1),Wav (>=2)}
+1C84 SndUpdatePitchModFlagWav ; ch2: $C3FB = (wChanPitchRate+4|+5 | wChanVibSpeed+5)!=0, skipped if wChanVibShape+2 set
+1C96 SndUpdatePitchModFlagPU2 ; ch1: $C3FA = (wChanPitchRate+2|+3 | wChanVibSpeed+3)!=0, skipped if wChanVibShape+1 set
+1CA8 SndUpdatePitchModFlagPU1 ; ch0: $C3F9 = (wChanPitchRate+0|+1 | wChanVibSpeed+1)!=0, skipped if wChanVibShape set
+
+; --- Sound: software envelope (DMG "zombie mode" volume via NRx2 rewrites) ---
+2FC0 FadeEnvStep      ; step volume at [hl] one unit toward target a; equal->ret; up->NRx2 ([c])=$08; down->FadeEnvStepDown
+2F97 FadeEnvStepDown  ; volume-decrease path: dec level, rewrite NRx2 ([c]) with $09/$11/$18; near level $0E wait for rDIV phase (anti-click), CGB vs DMG
+2FC9 UpdateEnvPU1     ; per-tick PU1 software envelope: FadeEnvStep wChanEnv toward target [$CBC2] via rAUD1ENV, then advance env stage
+2FDF UpdateEnvPU2     ; per-tick PU2 software envelope: wChanEnv+1 toward [$CBC9] via rAUD2ENV
+2FF5 UpdateEnvNoi     ; per-tick NOI software envelope: wChanEnv+3 toward [$CBD0] via rAUD4ENV
+
+; --- Link cable sync (see docs/sync.md) ---
+1E93 DispatchSyncClock   ; per sync tick: reset wSyncTick=$FF; if playing, dispatch by wSyncMode (1=LSDJ->SyncTickLSDJ, 3=MIDI->SyncTickMidi); preserves ROM bank
+1D29 SyncStartTransport  ; on play-start (LSDJ/MIDI): if LSDJ idle (wSyncTick=$FF) become leader (wSyncRun=1, SyncSetSendMode) else send handshake
+1D6C SyncStopTransport   ; on play-stop: LSDJ/MIDI -> reset wSyncRun/Tick/Handshake + SyncSetRecvMode; AN.OUT (7) -> $CB68=3
+1D9D SyncTickLSDJ        ; LSDJ sync tick: in live mode reset per-channel play state + redraw SONG row indicators (bank2 $5F5E); else copy wCurrentScreen->wPlayMode (bank2 $7C4C)
+1E75 SyncTickMidi        ; MIDI sync tick: if live mode -> SyncTickLSDJ, else advance playback twice (bank2 $7C4C)
+1EC8 SyncSetSendMode     ; send/leader config: wSyncSendGate=1, $CB6D=0, enable VBlank IRQ + disable serial-receive IRQ
+1EE3 SyncSetRecvMode     ; receive/follower config: wSyncSendGate=0, $CB6D=8, enable serial-receive IRQ, wSyncTick=$FF, SendSyncHandshake
+1F06 SyncApplyMode       ; (re)configure sync for wSyncMode: di, wSyncRun=0, dispatch 0/1/3/5/6/7 -> SyncSetSendMode/SyncSetRecvMode/gates/handshake
+01AA SerialInit         ; boot: arm rSC=$80 (slave), preload rSB=$66
+14B9 SerialHandlerTail  ; serial IRQ tail: sync bookkeeping -> TimerHandlerReturn
+3459 SendSyncByte       ; master: $CBDE=1, send $CBDC, rSC=$81 (internal clock)
+346C SendSyncHandshake  ; master: $CBDE=2, send $55, rSC=$80
+234A ProcessSyncByte    ; consume received $CBDD: <$FD position / >=$FD transport
+227C SendByteStep       ; one step of the multi-byte (MIDI) send loop
+1F9A SyncSendAnalogClock ; AN.OUT mode: emit clock pulse byte ($FF/$00 by $CB68 ticks/step, reloaded from wSyncMode2) via SendSyncByte
+23C7 SyncReceiveAnalogClock ; AN.IN mode (wSyncSendGate>=2): process the incoming clock pulse byte (rSB), counting via $CB77-79 to advance the sequencer
+217C SyncSeekSongPos    ; (non-live) seek the song playback position to the received sync position (LSDJ $CB71 / else $CB6A): per channel, scan the song sequence (ReadSeqByteRaw) following chain links
+34E2 GetTileLoadNow     ; e = wTileLoadNow ($CBDB tile-loader flag); unused (dead code; was mislabeled GetSyncPosition)
+34E7 EnableInterrupts   ; ei; ret
+34E9 DisableInterrupts  ; di; ret
+34EB SoftReset          ; a = boot id [$CBD9]; jp Start
+34F1 SetInterruptEnable ; update rIE, ack rIF for newly-enabled interrupts
+3416 SwitchToDoubleSpeed ; CGB KEY1 speed switch to double-speed (no-op if rSPD bit7 already set): disable IRQs, rJOYP=$30, rSPD=1, stop, restore rIE
+20B3 ChecksumRomBank    ; 16-bit sum of all bytes in the current ROM bank ($4000-$7FFF) -> de
+20C4 TestSram           ; write/read-back test of SRAM bank $A000-$BFFF (writes 0); e = end offset on success / high byte on failure
+3431 Abs16              ; 16-bit absolute value: returns |arg(sp+4)| in de
+33AB GetTilemapAddr    ; (col,row 16-bit arg) -> BG map address $9800 + row*$20 + col
+3823 strcpy            ; GBDK/SDCC strcpy(dest=sp+2, src=sp+4): copy until NUL (byte-exact match)
+3835 memcpy            ; SDCC memcpy(dest=sp+4, src=sp+6, n=sp+8): copy n bytes (16-bit count)
+3855 StrCompare        ; SDCC strcmp(s1=sp+2, s2=sp+4): byte compare NUL-terminated -> de = 0 (equal) / +1 / -1 (named StrCompare; 'strcmp' is an rgbasm keyword)
+390D joypad            ; GBDK joypad(): read P1 d-pad (P14) + buttons (P15) matrix -> combined active-high byte in e
+3975 delay             ; GBDK delay(d): 16-bit count from stack -> DelayTicks
+393B DelayTicks        ; busy-wait de units (DelayLoop) plus a fixed tail loop (delay impl)
+3958 DelayLoop         ; calibrated inner busy-wait: decrement de to 0 (jr+0 cycle-padding chain)
+3879 MemSetLoop        ; inner loop: fill de bytes at hl with value b
+38CA set_bkg_palette    ; GBDK: write CGB BG palettes (first,nb,rgb_data) via rBGPI/rBGPD
+3881 MemSet            ; memset(dest=sp+4, value=sp+6, count=sp+7) -> MemSetLoop
+3894 MulU8              ; SDCC runtime: 8-bit multiply (reads 2 byte args -> MulCharToInt)
+38A0 MulU16             ; SDCC runtime: 16-bit multiply (reads 2 word args -> MulInt)
+38B1 MulCharToInt      ; zero-extend 8-bit operands (b=0,d=0) then fall into MulInt
+38B4 MulInt            ; core 16x16->16 shift-and-add multiply (hl = bc * de)
+
+; --- SDCC runtime: 8/16-bit signed+unsigned division & modulo (Div does the ---
+; --- quotient move; Mod returns the remainder; both share a restoring core) ---
+3707 DivS8       ; signed 8-bit divide -> quotient in e (DivModS8 then move c->e)
+3713 ModS8       ; signed 8-bit modulo -> remainder in e (DivModS8)
+371E DivS16      ; signed 16-bit divide -> quotient in de (DivModS16 then bc->de)
+372F ModS16      ; signed 16-bit modulo -> remainder in de (DivModS16)
+373E DivU8       ; unsigned 8-bit divide -> quotient in e (DivModU8 then move c->e)
+374A ModU8       ; unsigned 8-bit modulo -> remainder in e (DivModU8)
+3755 DivU16      ; unsigned 16-bit divide -> quotient in de (DivModU16 then bc->de)
+3766 ModU16      ; unsigned 16-bit modulo -> remainder in de (DivModU16)
+3775 DivModS8    ; sign-extend 8-bit operands (c->bc, e->de), fall into DivModS16
+377D DivModS16   ; signed divide core: save/apply operand signs, DivModU16, restore quotient & remainder signs
+37B3 DivModU8    ; zero-extend 8-bit operands (b=0,d=0), fall into DivModU16
+37B6 DivModU16   ; unsigned divide core: dividend bc / divisor de -> quotient bc, remainder de; div-by-zero -> 0 + carry; 16x DivStep
+3801 DivStep     ; one restoring-division shift/subtract bit-step (called 16x by DivModU16)
+
+; --- indirect (FarCall) targets, resolved by tools/farcall_targets.py ---
+24DA RedrawScreen ; full screen repaint: ResetScreenSprites, ClearBgTilemap (CGB), then dispatch per-screen draw handlers by wCurrentScreen (18+ FarCall sites)
+39D3 CopyToWindowTilemap ; pick window tilemap base from rLCDC bit6 ($9800/$9c00), tail-call CopyToBgTilemapCore
+1FD5 CheckRomChecksum ; sum ROM bytes vs header global checksum ($014E/$014F) -- SRAM/boot self-test path
+154B ReadSongByteDi ; di + SRAM enable + bank select + read + reti (unreferenced variant of ReadSongByte)
+34DB SendSyncHandshakeByte ; alt-entry into SendSyncHandshake with hl=arg (unreferenced)
+1E70 TxtBlank4 ; "    " 4-space blank field string
+0C1B FarCallByteResume ; continuation address pushed before the FarCallByte jp hl
+0C4A FarCallResume2 ; continuation pushed by the $0c43 far-call variant
+0C80 FarCallResume3 ; continuation pushed by the $0c79 far-call variant
+0CB5 FarCallResume4 ; continuation pushed by the $0cae far-call variant
+0CEF FarCallResume5 ; continuation pushed by the $0ce8 far-call variant
+014E HeaderChecksumHi           ; ROM header global checksum (hi byte), read by CheckRomChecksum
+014F HeaderChecksumLo           ; ROM header global checksum (lo byte)
+300C ExpoCurve16                ; 16-entry exponential curve $00..$73: envelope speed -> frame count
+08C8 IdentityCharMap            ; identity tile-index map (loaded into wStringSrc for raw-tile draws)
+01E0 SyncModeStubs              ; 4 x 4-byte jp-hl slots from SendSyncHandshake ((mode&3)*4); only slot 0 (ret) populated
+0200 TimesTwoTable              ; [n] -> 2n byte ramp (FileUpgradeRemapBits, synth draw)
+0255 SignedRampTable            ; signed ramp -12..+15 (modulation LUT block; read by UiLoadHwTables)
+
+; --- vector page ($0000-$0068): Emulicious segments the RST/interrupt slots
+; and creates _DATA_ labels for every data run/accessed offset, ignoring
+; symbol+offset -- so every non-code byte gets its own symbol. ---
+0011 BitMaskBit6         ; bit mask $40 (BitMasks descending set)
+0012 BitMaskBit5         ; bit mask $20 (BitMasks descending set)
+0013 BitMaskBit4         ; bit mask $10 (BitMasks descending set)
+0014 BitMaskBit3         ; bit mask $08 (BitMasks descending set)
+0015 BitMaskBit2         ; bit mask $04 (BitMasks descending set)
+0016 BitMaskBit1         ; bit mask $02 (BitMasks descending set)
+0017 BitMaskBit0         ; bit mask $01 (BitMasks descending set)
+0018 BitMasksAsc         ; ascending bit masks: [$0018+n] = 1<<n (this byte: bit 0)
+0019 BitMaskAsc1         ; bit mask $02 (ascending set)
+001A BitMaskAsc2         ; bit mask $04 (ascending set)
+001B BitMaskAsc3         ; bit mask $08 (ascending set)
+001C BitMaskAsc4         ; bit mask $10 (ascending set)
+001D BitMaskAsc5         ; bit mask $20 (ascending set)
+001E BitMaskAsc6         ; bit mask $40 (ascending set)
+001F BitMaskAsc7         ; bit mask $80 (ascending set)
+0001 Unused0001          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0002 Unused0002          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0003 Unused0003          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0004 Unused0004          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0005 Unused0005          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0006 Unused0006          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0007 Unused0007          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0008 Unused0008          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0009 Unused0009          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+000A Unused000A          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+000B Unused000B          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+000C Unused000C          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+000D Unused000D          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+000E Unused000E          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+000F Unused000F          ; $ff fill, RST $00 slot tail / unused RST $08 slot
+0020 Unused0020          ; $ff fill, unused RST $20/$28/$30 slots
+0021 Unused0021          ; $ff fill, unused RST $20/$28/$30 slots
+0022 Unused0022          ; $ff fill, unused RST $20/$28/$30 slots
+0023 Unused0023          ; $ff fill, unused RST $20/$28/$30 slots
+0024 Unused0024          ; $ff fill, unused RST $20/$28/$30 slots
+0025 Unused0025          ; $ff fill, unused RST $20/$28/$30 slots
+0026 Unused0026          ; $ff fill, unused RST $20/$28/$30 slots
+0027 Unused0027          ; $ff fill, unused RST $20/$28/$30 slots
+0028 Unused0028          ; $ff fill, unused RST $20/$28/$30 slots
+0029 Unused0029          ; $ff fill, unused RST $20/$28/$30 slots
+002A Unused002A          ; $ff fill, unused RST $20/$28/$30 slots
+002B Unused002B          ; $ff fill, unused RST $20/$28/$30 slots
+002C Unused002C          ; $ff fill, unused RST $20/$28/$30 slots
+002D Unused002D          ; $ff fill, unused RST $20/$28/$30 slots
+002E Unused002E          ; $ff fill, unused RST $20/$28/$30 slots
+002F Unused002F          ; $ff fill, unused RST $20/$28/$30 slots
+0030 Unused0030          ; $ff fill, unused RST $20/$28/$30 slots
+0031 Unused0031          ; $ff fill, unused RST $20/$28/$30 slots
+0032 Unused0032          ; $ff fill, unused RST $20/$28/$30 slots
+0033 Unused0033          ; $ff fill, unused RST $20/$28/$30 slots
+0034 Unused0034          ; $ff fill, unused RST $20/$28/$30 slots
+0035 Unused0035          ; $ff fill, unused RST $20/$28/$30 slots
+0036 Unused0036          ; $ff fill, unused RST $20/$28/$30 slots
+0037 Unused0037          ; $ff fill, unused RST $20/$28/$30 slots
+003C Unused003C          ; $ff fill, RST $38 slot tail
+003D Unused003D          ; $ff fill, RST $38 slot tail
+003E Unused003E          ; $ff fill, RST $38 slot tail
+003F Unused003F          ; $ff fill, RST $38 slot tail
+0045 Unused0045          ; $ff fill, VBlank vector tail
+0046 Unused0046          ; $ff fill, VBlank vector tail
+0047 Unused0047          ; $ff fill, VBlank vector tail
+0049 Unused0049          ; $ff fill, STAT vector tail
+004A Unused004A          ; $ff fill, STAT vector tail
+004B Unused004B          ; $ff fill, STAT vector tail
+004C Unused004C          ; $ff fill, STAT vector tail
+004D Unused004D          ; $ff fill, STAT vector tail
+004E Unused004E          ; $ff fill, STAT vector tail
+004F Unused004F          ; $ff fill, STAT vector tail
+0053 Unused0053          ; $ff fill, Timer vector tail
+0054 Unused0054          ; $ff fill, Timer vector tail
+0055 Unused0055          ; $ff fill, Timer vector tail
+0056 Unused0056          ; $ff fill, Timer vector tail
+0057 Unused0057          ; $ff fill, Timer vector tail
+005B Unused005B          ; $ff fill, Serial vector tail
+005C Unused005C          ; $ff fill, Serial vector tail
+005D Unused005D          ; $ff fill, Serial vector tail
+005E Unused005E          ; $ff fill, Serial vector tail
+005F Unused005F          ; $ff fill, Serial vector tail
+1BA1 SndInterpResume            ; resume point pushed by the manual call at $1B99 (SndInterpPeriod)
+2D0F TxtNoi                     ; "NOI"
+2D13 TxtPu1                     ; "PU1"
+2D17 TxtPu2                     ; "PU2"
+2D1B TxtWav                     ; "WAV"
+2D1D TxtWavTail                 ; last char of TxtWav (walker split)
+2020 CheckRomChecksumMid1 ; @deploy-only: interior of CheckRomChecksum (Emulicious walker artifact)
+2030 CheckRomChecksumMid2 ; @deploy-only: interior of CheckRomChecksum
+
+; --- structural local names (loop heads / common exits) ---
+015F .loop                ; loop head in Start
+016B .loop2               ; loop head in Start
+018F .loop3               ; loop head in Start
+03C7 .loop                ; loop head in TimerHandler
+0665 .loop                ; loop head in TimerHandlerReturn
+06FB .loop                ; loop head in SndModWavFreq
+0751 .loop2               ; loop head in SndModWavFreq
+0987 .loop                ; loop head in WriteInstrByte
+0AB3 .loop                ; loop head in ReadInstrByte
+0B18 .loop                ; loop head in ReadSeqByte
+0B69 .loop                ; loop head in LoadBank1EBlock
+0D48 .done                ; common exit of KitExists
+0DB8 .done                ; common exit of ComparePtrBytes
+0EEF .loop                ; loop head in ProcessInput
+1089 .loop2               ; loop head in ProcessInput
+1294 .done                ; common exit of ProcessInput
+1304 .done                ; common exit of DrawTextField
+1439 .loop                ; loop head in MainLoop
+14AE .loop                ; loop head in DebugNop
+15B7 .loop                ; loop head in SelectKit1Sample
+1673 .done                ; common exit of SelectKit1Sample
+16A1 .loop                ; loop head in SelectKit2Sample
+175D .done                ; common exit of SelectKit2Sample
+1774 .loop                ; loop head in ReadKitSampleName
+17F3 .loop                ; loop head in WriteVramByteSafe
+1800 .loop                ; loop head in ClearBgTilemap
+1802 .loop2               ; loop head in ClearBgTilemap
+188E .loop                ; loop head in VBlankHandler
+1B2D .loop                ; loop head in SndInterpPeriod
+1B43 .loop2               ; loop head in SndInterpPeriod
+1CFC .done                ; common exit of GetNextButtons
+1D6A .done                ; common exit of SyncStartTransport
+1D9C .done                ; common exit of SyncStopTransport
+1DB5 .loop                ; loop head in SyncTickLSDJ
+1E6C .done                ; common exit of SyncTickLSDJ
+1E92 .done                ; common exit of SyncTickMidi
+1FF3 .loop                ; loop head in CheckRomChecksum
+2028 .loop2               ; loop head in CheckRomChecksum
+20B9 .loop                ; loop head in ChecksumRomBank
+20C7 .loop                ; loop head in TestSram
+2112 .loop                ; loop head in ReadSeqByteRaw
+214D .loop                ; loop head in ReadChainByte
+2186 .loop                ; loop head in SyncSeekSongPos
+21B4 .loop2               ; loop head in SyncSeekSongPos
+22A1 .loop                ; loop head in SendByteStep
+2346 .done                ; common exit of SendByteStep
+23C5 .done                ; common exit of ProcessSyncByte
+2492 .loop                ; loop head in SyncReceiveAnalogClock
+24A1 .done                ; common exit of SyncReceiveAnalogClock
+2647 .done                ; common exit of DrawDispatch_Help
+2715 .done                ; common exit of UpdateDispatch_Song
+2857 .loop                ; loop head in HandleInputCombos
+29E0 .loop2               ; loop head in HandleInputCombos
+2A6A .done                ; common exit of HandleInputCombos
+2B88 .done                ; common exit of DispatchScreenInput
+2C37 .done                ; common exit of GetTempoTimerValue
+2C91 .done                ; common exit of DrawTempo
+2E1D .done                ; common exit of DrawFieldValue
+2E4B .loop                ; loop head in DrawHexByte
+2E58 .loop2               ; loop head in DrawHexByte
+2E8B .loop                ; loop head in DrawByte
+2E98 .loop2               ; loop head in DrawByte
+2EC3 .loop                ; loop head in DrawTileRun
+2EE9 .loop2               ; loop head in DrawTileRun
+2EED .loop3               ; loop head in DrawTileRun
+2EF8 .loop4               ; loop head in DrawTileRun
+2F06 .loop5               ; loop head in DrawTileRun
+2F39 .loop                ; loop head in DrawString
+2F51 .loop2               ; loop head in DrawString
+2F63 .done                ; common exit of DrawString
+2F88 .loop                ; loop head in DrawStringIndexed
+2F9D .loop                ; loop head in FadeEnvStepDown
+2FAC .loop2               ; loop head in FadeEnvStepDown
+2FB6 .loop3               ; loop head in FadeEnvStepDown
+3026 .resetEnv            ; speed 0 / stage overflow: stage = 0, envelope done
+306D .resetEnv            ; stage = 0, envelope done (PU2)
+30A8 .resetEnv            ; stage = 0, envelope done (NOI)
+3171 .done                ; common exit of SetOAMByte
+3264 .loop                ; loop head in OrBitsIntoDaBuffer
+3266 .loop2               ; loop head in OrBitsIntoDaBuffer
+3273 .loop3               ; loop head in OrBitsIntoDaBuffer
+329B .loop                ; loop head in UploadTilesToVram
+32BA .loop2               ; loop head in UploadTilesToVram
+32C3 .loop3               ; loop head in UploadTilesToVram
+32E6 .loop                ; loop head in LoadTilesToVram
+339B .loop                ; loop head in ResetDisplayState
+3457 .done                ; common exit of Abs16
+3491 .loop                ; loop head in display_off
+3497 .loop2               ; loop head in display_off
+34AA .loop                ; loop head in OAMDMARoutine
+35C7 .loop                ; loop head in DrawFormat
+36CB .done                ; common exit of DrawFormat
+36D9 .loop                ; loop head in StringLength
+37A8 .done                ; common exit of DivModS16
+382D .loop                ; loop head in strcpy
+3849 .loop                ; loop head in memcpy
+3860 .loop                ; loop head in StrCompare
+3878 .done                ; common exit of StrCompare
+38B9 .loop                ; loop head in MulInt
+38C9 .done                ; common exit of MulInt
+38E0 .loop                ; loop head in set_bkg_palette
+3900 .loop2               ; loop head in set_bkg_palette
+3941 .loop                ; loop head in DelayTicks
+3957 .done                ; common exit of DelayTicks
+395E .loop                ; loop head in DelayLoop
+397E .loop                ; loop head in delay
+39B0 .loop2               ; loop head in delay
+39FB .loop                ; loop head in CopyToBgTilemapCore
+3A07 .loop2               ; loop head in CopyToBgTilemapCore
+3A24 .done                ; common exit of CopyToBgTilemapCore
+
+; --- structural local names (loop heads / common exits) ---
+1E28 .notSong             ; wButtons == case in SyncTickLSDJ
+22EE .notProject          ; wButtons == case in SendByteStep
+24D2 .onWave              ; wCurrentScreen == case in ResetScreenSprites
+251D .onInstr             ; wCurrentScreen == case in RedrawScreen
+2532 .onPhrase            ; wCurrentScreen == case in RedrawScreen
+2737 .onWave              ; wCurrentScreen == case in HandleInputCombos
+273C .notHelp             ; wButtons == case in HandleInputCombos
+2764 .notSelB             ; wButtons == case in HandleInputCombos
+2790 .bRight              ; wButtons == case in HandleInputCombos
+27A2 .notSong             ; wButtons == case in HandleInputCombos
+2934 .notStartB           ; wButtons == case in HandleInputCombos
+2A68 .notB                ; wButtons == case in HandleInputCombos
+2BA6 .a                   ; wButtons == case in HandleButtonEvent
+2BAE .b                   ; wButtons == case in HandleButtonEvent
+2BB3 .notSel              ; wButtons == case in HandleButtonEvent
+
+
+
+
+
+
+; --- first-action / assert local names ---
+05AD .sndStepPitchVibWav
+07E8 .ok
+07F3 .okb
+0916 .ok
+0921 .okb
+0961 .ok
+096C .okb
+097E .okc
+0A9F .ok
+0AAA .okb
+0B04 .ok
+0B0F .okb
+0EAB .setTimerReload
+0F13 .getNextButtons
+0F4A .checkButtons
+0F5A .checkSelHoldFrames
+0F6B .loadButtons
+1033 .checkTransposeDirty
+107E .checkCursorButtonHold
+10B2 .ok
+1152 .setCursorButtonHold
+11B6 .setButtonsSame
+11FA .checkKeyDelayTimer
+1206 .checkKeyRepeat
+1234 .checkKeyRepeatTimer
+1240 .loadKeyRepeat
+1258 .setAPressEnabled
+1269 .checkButtonsb
+12B4 .ok
+1324 .setIsCGB
+13A5 .decRedrawPending
+13CC .setIdleFrames
+13D1 .screenUpdateDispatch
+140D .checkRedrawPending
+141B .setIdleFramesb
+1420 .incIdleFrames
+1453 .setIdleHalt
+148D .checkKbdQueueHead
+166A .clearOscLoopA
+1754 .clearOscLoopB
+181F .incWorkTimeAccum
+1834 .tickWorkTimeClock
+1903 .incButtonWriteIdx
+190F .tickWorkTimeClock
+1953 .setrSCX
+1960 .setrSCXb
+196D .setrSCY
+197A .setrSCYb
+1D25 .syncApplyMode
+1D62 .setSyncHandshake
+1D82 .setSyncRun
+1D97 .setAnalogOutTimer
+1E31 .setVramCursor
+1E56 .loadCurrentScreen
+1EB3 .checkSyncMode
+1F2E .syncSetSendMode
+1F54 .checkPlayMode
+1F67 .syncSetRecvMode
+1F6D .syncSetRecvModeb
+1FA8 .ok
+1FB8 .setSyncTxByte
+1FCF .decAnalogOutTimer
+2273 .setPlayMode
+22F5 .setSyncRxPos
+22FA .checkPlayMode
+2321 .checkSyncRun
+2336 .ok
+2375 .checkPlayMode
+2395 .setSyncHandshake
+239D .checkSyncRxByte
+23BF .sendSyncHandshake
+23C2 .sendByteStep
+2441 .checkSyncInPulses
+24D5 .clearMarkerSprites
+26E1 .checkRedrawPending
+2839 .checkBHeld
+28DE .loadSongCol
+2942 .checkButtons
+2BD8 .checkIsCGB
+2BEE .checkIsCGBb
+2C04 .checkIsCGBc
+2C1A .checkTempo
+2DA4 .checkSongCol
+309E .advanceEnvNoi
+33D1 .resetTileLoader
+34D1 .storeSyncState
+3795 .divModU16
+
+
+; --- full local naming (block signature) ---
+03A9 .loadOscActive
+03C0 .storeOscLoopB
+03D8 .loadOscActive_2
+03FA .loadOscLoopA
+0409 .loadPitchModA
+0414 .loadOscBankB
+045F .loadOscActive_3
+047E .loadOscLoopB
+048D .loadPitchModB
+0498 .loadOscActive_4
+04BD .loadOscBankB_2
+04C6 .testBit1
+0516 .loadCurrentBank
+0584 .loadChanPitchModActive
+0590 .loadChanPitchModActive_2
+059C .loadChanPitchModActive_3
+05B3 .decChanRetrigTimer
+05D1 .decChanRetrigTimer_2
+05ED .decChanRetrigTimer_3
+0600 .decChanRetrigTimer_4
+0619 .tickEnvPu1
+0626 .tickEnvPu2
+0633 .tickEnvNoi
+0640 .checkSyncSendGate
+064C .setSyncSendAccum
+06A5 .readDIV
+06B7 .setChanVibShape
+06F4 .loadChanVibShape
+0704 .add16
+070C .setChanVibShape_2
+0712 .loadChanFinetune
+073A .shift
+074D .loadRng
+098C .index
+0AB8 .index
+0B1D .index
+0B4E .cont
+0B4F .cont_2
+0BC3 .cont
+0BDC .cont_2
+0BF1 .cont_3
+0D1D .cont
+0D3C .cont_2
+0D3D .cont_3
+0E5A .cont
+0E8D .readSTAT
+0EA9 .setTimerReload_2
+0EBC .cont_2
+0EBE .setTimerReload_3
+0F06 .checkArg
+0F30 .ret01
+0F35 .setSelHoldFrames
+0FCE .setIsCGB
+101F .checkProjCursor
+1054 .checkButtonWriteIdx
+10C7 .cont
+10E6 .setTableCellAPtr
+110F .setTableCellAPtr_2
+1135 .loadSongCol
+114E .setCursorButtonHold_2
+1157 .checkGrooveRow
+116B .loadTopBarStr
+1190 .loadTopBarStr_2
+11A8 .checkButtons_2
+11B5 .setButtonsSame_2
+11CE .setButtons
+1248 .loadButtons_2
+125D .cont_2
+1292 .cont_3
+12EA .cont
+1306 .checkBootHwId
+1318 .readAUDENA
+1323 .setIsCGB_2
+132B .cont_2
+132F .setrAUDENA
+13E2 .decWorkTimeTicks
+13FF .setIdleFrames_2
+14A6 .loadSyncRxByte
+14AB .loadSyncMode2
+15B1 .cont
+15B4 .cont_2
+15BE .storeOscLoopA
+15C4 .loadOscLoopB
+15E5 .storeOscBankB
+15F0 .loadOscLoopB_2
+1600 .storePitchModA
+161E .cont_3
+1622 .cont_4
+1624 .cont_5
+1628 .loadOscLoopB_3
+163D .loadOscLoopB_4
+1649 .cont_6
+164D .cont_7
+164F .storePitchModA_2
+1659 .cont_8
+165E .loadOscLoopB_5
+169B .cont
+169E .cont_2
+16A8 .storeOscLoopB
+16AE .loadOscLoopB
+16CF .storeOscBankB
+16DA .loadOscLoopB_2
+16EA .storePitchModB
+1708 .cont_3
+170C .cont_4
+170E .cont_5
+1712 .loadOscLoopB_3
+1727 .loadOscLoopB_4
+1733 .cont_6
+1737 .cont_7
+1739 .storePitchModB_2
+1743 .cont_8
+1748 .loadOscLoopB_5
+177B .storeSampleNoteString
+1858 .cont
+185A .loadTimerReload
+1880 .loadKbdInstrument
+18BD .cont_2
+1907 .loadButtonWriteIdx
+191F .checkSyncMode
+192A .checkSyncTick
+193A .loadMapMoveDir
+1957 .readSCX
+1964 .readSCY
+1971 .readSCY_2
+197C .storeWorkTimeAccum
+1980 .cont
+199D .cont
+19DB .checkChanPitchCurPu1Hi
+19EA .loadChanPitchTarget
+19FE .loadChanVibSpeedPu1Hi
+1A5B .checkChanPitchCurPu2Hi
+1A6A .loadChanPitchTarget
+1A7E .loadChanVibSpeedPu2Hi
+1ADC .checkChanPitchCurWavHi
+1AEB .loadChanPitchTarget
+1B39 .cont
+1B4D .index
+1B51 .index_2
+1B55 .index_3
+1B59 .index_4
+1B5D .index_5
+1B61 .index_6
+1B65 .testBit7
+1B6A .cont_2
+1B73 .branch
+1B84 .cont_3
+1B8D .cont_4
+1B9F .cont_5
+1BA3 .cont
+1BBD .loadChanVibSpeedPu1Hi
+1BCC .loadChanPitchCur
+1BF2 .setrAUD1HIGH
+1C13 .loadChanPitchCur
+1C39 .setrAUD2HIGH
+1C5E .loadChanPitchCur
+1D1B .setSyncMode2
+1D37 .cont
+1D38 .checkSyncMode
+1D49 .checkSyncTick
+1E83 .cont
+1E94 .readCurrentBank
+1EBF .cont
+1F39 .setSyncHandshake
+1F73 .setSyncHandshake_2
+1F97 .cont
+1FB6 .setSyncTxByte_2
+201A .cont
+201D .checkArg
+2050 .cont_2
+207D .cont_3
+207E .cont_4
+209F .cont_5
+20A0 .cont_6
+20A9 .cont_7
+20AD .cont_8
+20BF .testBit7
+20D9 .cont
+2117 .index
+2152 .index
+219E .loadSyncTick
+21A2 .readSeqByteRaw
+21E0 .testBit7
+21F9 .index
+2250 .index_2
+226D .setPlayMode_2
+2296 .cont
+2299 .readCurrentBank
+230E .cont_2
+2336 .decSyncRxPos
+2431 .setSyncInGate
+2483 .incSyncInGate
+2487 .setSyncInGate_2
+24E8 .checkCurrentScreen
+258D .toDrawDispatch_Help
+25EA .toDrawDispatch_Help
+261A .toDrawDispatch_Help
+2662 .setSyncInGate
+2667 .setRedrawPending
+27B4 .cont
+27B5 .loadKbdInstrument
+27C8 .loadSongCol_2
+27CC .readSoundCh
+2834 .ret01
+2867 .readSoundCh_2
+28B9 .readSoundCh_3
+28D5 .readSoundCh_4
+2961 .checkKbdInstrument
+296E .cont_2
+296F .loadKbdInstrument_2
+2982 .loadSongCol_3
+2986 .index
+29DC .readSoundCh_5
+29F0 .readSoundCh_6
+2A13 .readSoundCh_7
+2A35 .readSoundCh_8
+2A53 .readSoundCh_9
+2A5C .cont_3
+2AB0 .cont
+2AB3 .cont_2
+2AC3 .cont_3
+2AD3 .cont_4
+2AE3 .cont_5
+2AF3 .cont_6
+2B03 .cont_7
+2B13 .cont_8
+2B23 .cont_9
+2B33 .cont_10
+2B43 .cont_11
+2B53 .cont_12
+2B56 .cont_13
+2B66 .cont_14
+2B76 .cont_15
+2B86 .cont_16
+2BE6 .cont
+2BE9 .checkIsCGB_2
+2BFC .cont_2
+2BFF .checkIsCGB_3
+2C12 .cont_3
+2C15 .checkTempo_2
+2C2F .loadTempo
+2C35 .cont_4
+2C4F .drawString
+2C5B .drawString_2
+2C67 .drawString_3
+2C73 .drawFormat
+2C96 .step
+2C9A .cont
+2C9E .step_2
+2CF2 .cont
+2CFA .cont_2
+2D02 .cont_3
+2D07 .drawString
+2D42 .cont
+2D4D .cont_2
+2D58 .cont_3
+2D60 .drawString
+2D98 .drawString
+2DBA .drawPulseDuty
+2DC7 .cont
+2DE7 .cont_2
+2DF2 .cont_3
+2DFD .cont_4
+2E05 .drawString_2
+2E13 .drawHexByte
+2E93 .readSTAT
+2EB9 .cont
+2EBD .cont_2
+2EBF .cont_3
+2ED9 .cont_4
+2F14 .cont_5
+2F44 .loadVramCursor
+2F60 .cont
+2F7D .loadBgPalette
+2FA7 .readGameboyType
+301C .advanceEnvPu1
+302B .stage2
+303F .stage3
+304C .checkSpeed
+3055 .cont
+305E .cont_2
+3063 .advanceEnvPu2
+3072 .stage2
+3086 .stage3
+3093 .checkSpeed
+30AD .stage2
+30C1 .stage3
+30CE .checkSpeed
+3168 .setOamDirty
+31EE .cont
+3283 .step
+3287 .cont
+3288 .shift
+32AA .cont
+32B5 .readSTAT
+32D7 .testBit7
+32F8 .loadTileSlotAlloc
+3314 .readLCDC
+3349 .loadTileLoadSlot
+3452 .cont
+347D .storeTileLoadNow
+34C1 .readSB
+34CF .storeSyncState_2
+34D4 .setrSC
+3500 .testBit3
+3506 .testBit2
+350C .testBit1
+3512 .testBit0
+3518 .setrIE
+354D .add16
+357C .cont
+35DD .cont
+35E0 .step
+35E6 .cont_2
+3609 .cont_3
+3623 .cont_4
+3648 .cont_5
+366D .cont_6
+3692 .cont_7
+36AF .drawStringIndexed
+36B9 .cont_8
+36FA .cont
+36FD .cont_2
+378B .testBit7
+379D .cont
+37C1 .divStep
+3815 .step
+384C .step
+3867 .step
+386B .cont
+3870 .cont_2
+38C0 .testBit7
+3943 .cont
+3945 .cont_2
+3947 .cont_3
+3949 .cont_4
+394B .step
+3953 .cont_5
+3955 .cont_6
+3960 .cont
+3962 .cont_2
+3964 .cont_3
+3966 .cont_4
+3968 .step
+396F .cont_5
+3971 .cont_6
+3973 .toDelayLoop
+3997 .readLCDC
+39A7 .cont
+39AA .readSTAT
+39DF .cont
+39F0 .cont
+39F3 .cont_2
+39FF .readSTAT
+0300 VibOffsetJumps             ; jp-hl dispatch table of per-shape vibrato-offset fragments (SndCalcVibOffset via $0300)

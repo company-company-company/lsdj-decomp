@@ -1,0 +1,18 @@
+[
+  {
+    "function": "PhraseFindNoteFromCursor",
+    "source": "tools/match/candidates/luna_bank4_third.c",
+    "offset": "0x10087",
+    "size": 43,
+    "symbols": {
+      "wPhrase": "0xc414",
+      "wPhraseRow": "0xc416",
+      "PhraseReadCmdVal": "0x4918"
+    },
+    "driver": "native",
+    "flags": [],
+    "peephole": "tools/match/return_byte.peep",
+    "fold_conditional_trampolines": true,
+    "fold_conditional_a_reloads": true
+  }
+]

@@ -1,0 +1,701 @@
+; Bank $02 -- sound engine. Entry: the main loop pages in this bank and calls
+; SndRunFrame ($556A) once per frame. Backbone (verified by tracing):
+;   SndRunFrame  -- tempo gate ($cb6f frame-skip, $cb70 tick-repeat) -> run SndTick N times
+;   SndTick      -- one tick: SndStepAllChannels then SndUpdateAllChannels
+;   SndStepAllChannels  -- ProcessChannel for each active channel (order WAV,PU1,PU2,NOI):
+;                          advance phrase via channel cursors, read note/instrument/command,
+;                          run the per-tick FX command (DispatchFxCommand)
+;   SndUpdateAllChannels -- SndUpdateChannel per channel: write GB sound regs / run tables
+; Channels: hSoundCh ($FF8B) 0-3 = PU1/PU2/WAV/NOI -> rAUD1/2/3/4; KIT plays on WAV.
+; Per-channel state is a struct-of-arrays at $C0xx-$C3xx (see constants/ram.inc wChan*);
+; working read-cursors are 16-bit ptrs whose low bytes live at $C8xx (InitSoundStatePtrs
+; sets them to channel 0, SndAdvanceStatePtrs steps to the next channel).
+494D ProcessChannel     ; per-channel sound tick (channel = hSoundCh); called per active channel
+49BA NoteToPeriod       ; wChanFreq[ch] = wNotePeriods[note+wNoteTranspose-1] (alt linear table at bank0 $09B9)
+4C30 AdvanceChanCursors ; advance the 3 phrase cursors (note/cmd, cmdval, instr) by c
+4AA6 WriteChannelFreq   ; write the current channel's frequency to rAUDxLOW/HIGH each tick (no retrigger; P/L/V pitch)
+; --- Note trigger: write the GB sound regs to start a note on the current channel
+6014 TriggerNote        ; dispatch by hSoundCh to the per-voice trigger below
+6058 TriggerPU1         ; PU1 note-on: rAUD1 sweep/env/freq + trigger
+609E TriggerPU2         ; PU2 note-on: rAUD2 env/freq + trigger
+60DE TriggerWave        ; WAV note-on: rAUD3 level/freq + trigger
+6021 TriggerNoise       ; NOI note-on: rAUD4 len/env/poly + trigger
+514F ReadChanCursor     ; read byte via channel hSoundCh's 16-bit cursor (array base in hl); SRAM-guarded
+485A InitSoundStatePtrs ; set $C8xx to the low-bytes of the engine's $C1xx state ptrs
+; --- Note-on: load instrument from SRAM into wCurInstr, set up channel shadows -
+593E SetupChannelSound  ; dispatch by hSoundCh to the per-channel setup block below
+594C SetupSoundPU1      ; PU1: stage wCurInstr -> sweep/env/duty/freq shadows + trigger
+5A31 SetupSoundPU2      ; PU2: stage wCurInstr -> env/duty/freq shadows + trigger
+5B16 SetupSoundWave     ; WAV/KIT: stage wCurInstr -> wave level/freq shadows + trigger
+5DBC SetupSoundNoise    ; NOI: stage wCurInstr -> env/poly shadows + trigger
+4F31 FillChan8         ; write a -> 8 consecutive bytes [hl] (clears a per-channel 16-bit array)
+4F35 FillChan4         ; write a -> 4 consecutive bytes [hl] (clears a per-channel [4] array)
+; --- Table macro playback (per-channel; runs the instrument's table) ----------
+4668 ProcessChannelTable ; advance/apply the channel's table (wChanTable/Played/Countdown); calls the column readers
+5755 ReadTableEnvelope  ; read table_envelopes[wChanTable][row] (song $1690 = SRAM bank0 $B690)
+5887 ReadTableTranspose ; read table_transposes[wChanTable][row] (song $3480 = SRAM bank1 $B480)
+487E ReadGroove         ; read grooves[wChanGroove][wChanGrooveRow] (song $1090 = SRAM bank0 $B090) via wPtrGroove/GrooveRow
+; --- Sequencer: song row -> chain -> phrase resolution ------------------------
+48D2 AdvanceSongRow     ; on wChanChain[ch]==$FF, walk chain_assignments (loop-back) -> next chain
+5EB7 ReadSongChain      ; e = chain_assignments[wChanSongRow[ch]][ch] ($B290 = song offset $1290)
+5E86 ReadChainPhrase    ; e = CHAIN_PHRASES[wChanChain[ch]*16 + wChanChainRow] (SRAM bank1 $A080) -> wChanPhrase
+; --- Per-tick FX command dispatch (command value in a -> FxCommandTable) -------
+; Command values index the same table as the mnemonics at $0824 ("-ABCDEFGH...").
+; B/D/G/H have null handlers here -- they act at note-trigger, not per tick.
+4790 DispatchFxCommand  ; a = command value (<19); jp FxCommandTable[a]
+47A2 FxCommandTable     ; [19] per-tick command handler pointers (0 = no per-tick action)
+4679 FxCmd_A            ; A: table start/stop
+476C FxCmd_C            ; C: chord
+46D8 FxCmd_E            ; E: amplitude envelope
+46F7 FxCmd_F            ; F: wave frame / finetune
+4812 FxCmd_S            ; S: sweep / shape
+47C8 FxCmd_W            ; W: wave / duty cycle
+4286 FxCmd_L            ; L: slide (legato)
+6253 FxCmd_M            ; M: master volume; entry read directly from FxCommandTable
+666C FxCmd_O            ; O: output (panning); entry read directly from FxCommandTable
+6653 FxCmd_P            ; P: pitch bend / shift; entry read directly from FxCommandTable
+45D8 ApplyPitchBend     ; FxCmd_P tonal-channel impl: set up pitch bend from hFxValue (per-chan accum $C248)
+43D8 PitchBendTable     ; [256] 16-bit exponential pitch curve; ApplyPitchBend reads [$43D8 + 2*hFxValue]
+6676 FxCmd_T            ; T: tempo; entry read directly from FxCommandTable
+64AA FxCmd_R            ; R: retrig; entry read directly from FxCommandTable
+6600 FxCmd_K            ; K: kill note; entry read directly from FxCommandTable
+7DEB FxCmd_V            ; V: vibrato; entry read directly from FxCommandTable
+7D9B VibDepthTable      ; [16] vibrato depth curve, FxCmd_V reads [$7D81 + (hFxValue & $0f)]
+7DAB VibRateTableA      ; [16] 16-bit vibrato rate (type A); [$7D91 + 2*(hFxValue>>4)]
+7DCB VibRateTableB      ; [16] 16-bit vibrato rate (type B); selected by wChanVibType
+7EC6 KitPitchTable              ; per-pitch kit sample step deltas (SndSetKitParams)
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+4000 SndFxParsePitchVal         ; parse an FX value (mask $80/$0f) -> SndInitEnvelope
+4033 SndKitStepLoopWin1         ; kit S cmd, voice 1: nibble-step the loop window (start/end +/- digit*16, min $10); falls into voice-2 twin
+40E6 SndClampAcc6Hi             ; if pitch acc $c4d6:d7 >= limit $c4de:df, clamp to it & ret 0; else ret 1
+410C SndClampAcc4Hi             ; if pitch acc $c4d4:d5 >= limit $c4dc:dd, clamp to it & ret 0; else ret 1
+4132 SndStepAcc4                ; pitch acc $c4d6:d7 = $c4d4:d5 + $10 (16-bit, saturating compare)
+4208 SndClampAccAHi             ; clamp pitch acc $c4da:db to limit $c4e2:e3 (ret 0 if clamped)
+422E SndClampAcc8Hi             ; clamp pitch acc $c4d8:d9 to limit $c4e0:e1 (ret 0 if clamped)
+4254 SndStepAcc8                ; pitch acc $c4da:db = $c4d8:d9 + $10 (16-bit)
+4276 SndDivMod                  ; 16-bit hl / 8-bit c -> quotient in l, remainder in a (shift-subtract)
+43CE SndFxTableJump             ; FX dispatch via computed jump (jp hl region)
+4637 SndClampNoteRange          ; clamp a note value to playable range ($3c..$78) -> $c422
+46C7 SndClearChanFxSlots        ; clear this channel's 3 FX slots ($c2f0/$c2f4/$c2f8 + ch)
+472F SndRunTableColumn          ; dispatch one table column (-> SndRunFxSlot / SndResetPitchState)
+4753 SndRunChannelFxSlots       ; iterate the 12-entry FX-slot table $c2f0, run SndRunTableColumn per active
+478D SndDispatchStoredFx        ; load command from $c8c4, fall into DispatchFxCommand
+483F SndAdvanceTableCursor      ; advance this channel's table read cursor ($c8e1 ptr + $c140[ch])
+48AB SndAdvanceGroove           ; step the channel's groove row (wrap 15 / skip zero-tick), reload the note tick countdown
+4B8D SndReadChainTranspose      ; read chain_transposes[wChanChain[ch]] from SRAM bank1 ($A880, di/ei guarded) -> per-channel shadow $c3fc[ch]
+4BC8 SndTransposeNote           ; add chain transpose (wChanChainTrans, song/chain mode) + global transpose to the note; skip if wChanTranspose set
+4C29 AdvanceCurChanCursors      ; set de=hSoundCh*2, c=a (amount), then fall into AdvanceChanCursors (advance current channel's cursors by a)
+4C45 SndAnyChannelActive        ; scan the 8 wChanActive flags ($C0E0..7); return nz (flag in a) if any channel is active, z if none
+4C51 SndStartChannel            ; handle $c0e4 (re)start request: read seq (SndStartChanFromRow), set retrigger $c4cd, clear request
+4C67 SndLoadChannelInstr        ; read the channel's instrument number from SRAM bank3 via its $c140[ch] cursor -> wChanInstr shadow ($c0c8/$c210[ch]); then SndLoadInstrument
+4C9B SndReadChainRow            ; read the current chain row (cp $ff = end-of-chain)
+4CBD SndAdvanceChainRow         ; advance the chain row, load that row's phrase; end-of-chain handling at row 16/$ff
+4D6F SndStepAllChannels         ; run ProcessChannel (sequencer step: advance phrase, read note/cmd) for each active channel, order WAV,PU1,PU2,NOI
+4DA7 SndEnterSongRow            ; commit wChanNextSongRow -> wChanSongRow, load its chain ($ff -> scan up)
+4E15 SndMaskLow5                ; return a & $1f
+4E28 SndDecodeNibbles           ; split a byte into hi/lo nibbles ($f0/$10/$0f)
+4E67 SndQueueSyncByte           ; store a byte to $cbdc / wSyncTxByte (sync transmit)
+4E72 SndDeactivateChannel       ; clear wChanActive[ch] and $c0e4[ch] (stop this channel)
+4EA1 SndResetFxState            ; clear retrigger $c4cd, $c8f4, $c4ce, $c552
+4F29 FillChan16                 ; write a -> 16 consecutive bytes [hl] (staggered entry into the FillChan8/4 unrolled memset)
+4F2D FillChan12                 ; write a -> 12 consecutive bytes [hl] (staggered entry into the FillChan8/4 unrolled memset)
+4F3A SndDecodeCmdNibbles        ; decode a command's nibbles ($01/$02 cases)
+4FBE SndApplyTableCmd           ; (cp $02) SndReadSramByteVia then jp SndClampNoteRange
+503A SndReadSramByteVia         ; read [hl-pointer] from SRAM ($0a enable, di/reti) -> e
+5048 SndRunTableStep            ; run a table step (SndDecodeCmdNibbles, SndTableStepDispatch)
+5072 SndBank0Call5074           ; call bank0 helpers $33f9 then $3758 (d=$0f)
+507D SndAdvanceStatePtrs        ; advance the 7 working sound-state pointers (low bytes $c8df/e1/e3/e5/e7/eb/ed) to the next channel's slot in the $C1xx tables (counterpart of InitSoundStatePtrs)
+509A SndReadPhraseCmd           ; fetch phrase FX cmd+val for the current row (SRAM bank 2 phrase_fx); H/W special-cased
+50DF SndReadTableCmd1           ; fetch table CMD1-column cmd+val via $c118/$c130 stream ptrs
+5117 SndReadTableCmd2           ; fetch table CMD2-column cmd+val via $c120/$c138 stream ptrs
+5163 SndReadCmdStream           ; read command-stream bytes ($c8fb; cp $ff = end)
+5343 SndSetupWaveChannel        ; ch2 (WAV/KIT): seed working ptrs ($c8ef/e3/e5/e7/fc), SndReadCmdStream
+5457 SndReadCursorByte          ; read a byte via $c110[ch] cursor + $c8ed (SRAM-guarded)
+5475 SndApplyTablePitch         ; apply table transpose/pitch to a note (nibble masks)
+54D5 SndUpdateAllChannels       ; output phase of a tick: for each active channel (wChanActive $C0E0..7) set hSoundCh and call SndUpdateChannel (writes sound regs / runs tables)
+5574 SndRunFrame                ; per-frame sound entry (called from main loop, bank00 $2317): tempo gate -- if $cb6f pending skip it; else run SndTick 1+$cb70 times this frame
+558D SndApplyTableTranspose     ; jp target from SndStepTablePtrs: read table_transpose row, add to the channel note, apply (SndApplyTablePitch)
+55B8 SndReadChanState55AE       ; read channel state via SndAdvanceGrooveCursor
+55D5 SndReadChainEnd            ; chain end-marker check (cp $ff)
+55F9 SndDecodeTransA            ; SndApplyTablePitch / SndDecodeNibbles
+560E SndDecodeTransB            ; SndApplyTablePitch / SndDecodeNibbles (variant)
+5625 SndReadGrooveOrSpeed       ; (cp $20) groove vs speed -> SndGrooveStep / $cbbf
+5661 SndStepTablePtrs           ; advance the channel's table step counter; on 16-step wrap rebuild SRAM read-pointers ($c1xx) for the table transpose ($B480) and command ($BA80) columns of wChanTable[ch]
+56EB SndReadGrooveVal           ; (cp $20/$08) -> SndGrooveStep, $cbbf
+5735 SndInitEnvelope            ; init 3-node envelope for hSoundCh channel (WAV: none); stage=0, node1 -> vol+speed
+5782 SndSetKitParams            ; set kit state $c694/$c8f1/$c695
+5849 SndSplitPhraseNibbles      ; wChanPhrase[ch] -> hi/lo nibbles (compute phrase index)
+58D1 SndFillFF                  ; write $ff to a run of consecutive bytes [hl]
+58F4 SndLoadInstrument          ; copy the 16-byte instrument record instruments[a] (SRAM bank1 $B080+a*16) into wCurInstr ($C0D0)
+5F68 SndSetupChanState5F5E      ; set $c14f/$c14d then SndSetupLfoWavNoi
+5FB1 SndSetChanState5FA7        ; set $c14e/$c319
+5FCB SndSetChanState5FBE        ; SndSetChanState5FA7 then $c69c
+5FE7 SndSetChannelEnable        ; enable/disable this channel in rAUDENA (per hSoundCh; SndWritePanning)
+61B6 SndWritePanning            ; set this channel's panning bits in rAUDTERM
+6204 SndClearVoiceHram          ; clear $ffa0-$ffa3 (per-voice HRAM shadow regs)
+627D SndUpdateWavFreq           ; WAV channel: recompute sample step from wChanFreq when the update flag is set
+6486 SndBank0Call6479           ; call bank0 helpers $33f9 then $3758
+6584 SndSetupWaveTrigger        ; wave/kit trigger helper (SndSetupChanState5F5E)
+6692 SndRunFxSlot               ; set hSoundCh = $c527 & 3, run SndSetupWaveTrigger
+66A1 SndTableEnvDispatch        ; table-envelope command dispatch
+66F4 SndResetPitchState         ; per-channel jp-table: clear wChanSlideNoteSrc, center wChanPitchCur ($8000), reset wChanCmdStep
+6911 SndTableStepDispatch       ; table-step jump table (jp hl), SndClampNoteRange
+69D0 SndMapFxLow3               ; map hFxValue & 7 via ROM table $69d7
+69EC SndTriggerPU1Plus          ; TriggerPU1 then SndSetupLfo
+6AA1 SndCheckRetrigState        ; retrigger-state checks (cp [hl], $03)
+6B66 SndCheckChanMode           ; channel-mode check (cp $04)
+6BA8 SndUpdateRetrig            ; SndCheckChanMode / SndCheckRetrigState (advance retrigger)
+6BC7 SndStartChanFromRow        ; start this channel playing from wChanNextSongRow ($ff -> stop path)
+6DA4 SndStartChannels           ; start channels [$c8dd..$c8de] from wSongRow (per-screen playback entry)
+6E1C SndStopAllIfIdle           ; if no channel active, stop (SndUpdateRetrig, SndStartChannels)
+6E31 SndAdvanceRetrig           ; SndCheckChanMode (cp $ff)
+6EB4 SndChanStateMachine        ; per-channel state-machine dispatch (multiple branches)
+6F72 SndGetChainPhrase          ; bounds-checked chain_phrases[chain*16+row] lookup (chain=arg sp+6, row=arg sp+7 <$10; SRAM $A080); DebugTrap on out-of-range
+6FC3 SndWaveRetrigDispatch      ; wave-channel retrigger dispatch (-> SndLoadWaveFrame)
+7041 SndLoadWaveFrame           ; stream the next synth wave frame ([$c4d0] ptr, SRAM bank 0) to the WAV channel
+7115 SndEnableLcdInts           ; SetInterruptEnable
+7128 SndInitPlayState           ; copy $c401 -> $c4d2, clear $c528, StopPlayback
+7139 SndAdvanceChanPos          ; per-frame position advance inside SndUpdateChannel; state $ff -> SndInitPlayState
+737C SndBank0Call7362           ; bank0 $33f9 dispatch
+73CA SndClearVoicePairs         ; recursive: SndBank0Call6479 x2 (clear voice state)
+74A8 SndAdvanceGrooveCursor     ; SndReadCursorByte + SndGrooveStep
+75E0 SndUpdateChannel           ; per-channel processor (channel = hSoundCh): advance phrase cursor, resolve song/chain row, read note/cmd; called per active channel by SndUpdateAllChannels
+780A SndTick                    ; one engine tick: SndStepAllChannels (sequencer) then SndUpdateAllChannels (output); self-recurses on retrigger flag $c4cd / mode $cb66
+7889 SndUpdateChanAltPath       ; per-channel alt update (SndReadChainRow/4E74/5F5E)
+7945 SndSyncStart               ; decide/perform playback start from wSyncMode + saved screen context ($c8fe)
+7B4B SndCheckSyncState          ; sync-state check (cp $01/$ff)
+7C66 StopPlayback               ; stop for current screen context: audio off, wPlayMode=0, clear channel state; LIVE -> SndStopAllIfIdle
+7D15 SndCmdJumpTable            ; command jump table (jp hl)
+7F3E SndSetupLfo                ; dispatch by hSoundCh -> SndSetupLfoPU1/PU2/WavNoi (vibrato/LFO setup)
+7F4D SndSetupLfoWavNoi          ; LFO setup for ch2/3 (WAV/NOI): clear $cbcd, init from $c2db
+7F58 SndSetupLfoPU2             ; LFO setup for ch1 (PU2): clear $cbc6, init from $c2d9
+7F63 SndSetupLfoPU1             ; LFO setup for ch0 (PU1): $cbbf, call bank0 $2f9a
+78DE StopAllPlayback            ; stop playback in screen context AND song context (temporarily forces wCurrentScreen=SONG); LIVE -> SndAdvanceRetrig
+5EE4 NoiseFreqTable             ; [noise note] -> NR43 poly/divisor byte (120 entries)
+5F5C SetNoisePoly               ; a = NoiseFreqTable[a] -> rAUD4POLY (NR43); noise-channel pitch
+7F6B StepEnvToTarget            ; step channel volume [hl] toward e via zombie mode ($08 nudge up / FadeEnvStepDown); c = rAUDxENV; shared tail of SndSetupLfo*
+7F76 .stepDown           ; target below current: fade one step down (FadeEnvStepDown)
+
+; --- structural local names (loop heads / common exits) ---
+4010 .loop                ; loop head in SndFxParsePitchVal
+40E3 .done                ; common exit of SndKitStepLoopWin1
+4205 .done                ; common exit of SndStepAcc4
+4279 .loop                ; loop head in SndDivMod
+4303 .loop                ; loop head in FxCmd_L
+461B .loop                ; loop head in ApplyPitchBend
+4758 .loop                ; loop head in SndRunChannelFxSlots
+4904 .loop                ; loop head in AdvanceSongRow
+4C0D .loop                ; loop head in SndTransposeNote
+4C18 .loop2               ; loop head in SndTransposeNote
+4C4A .loop                ; loop head in SndAnyChannelActive
+4CA3 .loop                ; loop head in SndReadChainRow
+4D1A .loop                ; loop head in SndAdvanceChainRow
+4DBA .loop                ; loop head in SndEnterSongRow
+51A6 .loop                ; loop head in SndReadCmdStream
+5258 .loop2               ; loop head in SndReadCmdStream
+52AE .loop3               ; loop head in SndReadCmdStream
+557A .loop                ; loop head in SndRunFrame
+57C9 .loop                ; loop head in SndSetKitParams
+57D8 .loop2               ; loop head in SndSetKitParams
+57EF .loop3               ; loop head in SndSetKitParams
+580C .loop4               ; loop head in SndSetKitParams
+5829 .loop5               ; loop head in SndSetKitParams
+5B90 .loop                ; loop head in SetupSoundWave
+5FF4 .loop                ; loop head in SndSetChannelEnable
+6140 .loop                ; loop head in TriggerWave
+61A3 .done                ; common exit of TriggerWave
+61F3 .loop                ; loop head in SndWritePanning
+630B .loop                ; loop head in SndUpdateWavFreq
+6334 .done                ; common exit of SndUpdateWavFreq
+63C2 .loop2               ; loop head in SndUpdateWavFreq
+6482 .done2               ; common exit of SndUpdateWavFreq
+64A8 .done                ; common exit of SndBank0Call6479
+6580 .done                ; common exit of FxCmd_R
+664F .done                ; common exit of FxCmd_K
+666B .done                ; common exit of FxCmd_P
+66B7 .loop                ; loop head in SndTableEnvDispatch
+66D5 .loop2               ; loop head in SndTableEnvDispatch
+66F3 .done                ; common exit of SndTableEnvDispatch
+68A9 .done                ; common exit of SndResetPitchState
+690F .done2               ; common exit of SndResetPitchState
+69CC .done                ; common exit of SndTableStepDispatch
+6A33 .done                ; common exit of SndTriggerPU1Plus
+6A69 .done2               ; common exit of SndTriggerPU1Plus
+6A9F .done3               ; common exit of SndTriggerPU1Plus
+6B62 .done                ; common exit of SndCheckRetrigState
+6BA7 .done                ; common exit of SndCheckChanMode
+6BB0 .loop                ; loop head in SndUpdateRetrig
+6BC5 .done                ; common exit of SndUpdateRetrig
+6CBE .loop                ; loop head in SndStartChanFromRow
+6DA0 .done                ; common exit of SndStartChanFromRow
+6DB3 .loop                ; loop head in SndStartChannels
+6E1A .done                ; common exit of SndStartChannels
+6E2F .done                ; common exit of SndStopAllIfIdle
+6E3B .loop                ; loop head in SndAdvanceRetrig
+6EB0 .done                ; common exit of SndAdvanceRetrig
+6F6E .done                ; common exit of SndChanStateMachine
+6F94 .loop                ; loop head in SndGetChainPhrase
+703F .done                ; common exit of SndWaveRetrigDispatch
+7378 .done                ; common exit of SndAdvanceChanPos
+73C6 .done                ; common exit of SndBank0Call7362
+75DC .done                ; common exit of SndAdvanceGrooveCursor
+770C .loop                ; loop head in SndUpdateChannel
+7806 .done                ; common exit of SndUpdateChannel
+7887 .done                ; common exit of SndTick
+78DC .done                ; common exit of SndUpdateChanAltPath
+7944 .done                ; common exit of StopAllPlayback
+79B7 .loop                ; loop head in SndSyncStart
+7A1D .loop2               ; loop head in SndSyncStart
+7ABD .loop3               ; loop head in SndSyncStart
+7B47 .done                ; common exit of SndSyncStart
+7C8D .loop                ; loop head in StopPlayback
+7D11 .done                ; common exit of StopPlayback
+7D99 .done                ; common exit of SndCmdJumpTable
+
+; --- structural local names (loop heads / common exits) ---
+6ACE .onChain             ; wCurrentScreen == case in SndCheckRetrigState
+6AFC .notPhrase           ; wButtons == case in SndCheckRetrigState
+78EA .notSong             ; wButtons == case in StopAllPlayback
+7B6B .notSong             ; wButtons == case in SndCheckSyncState
+7BA9 .onChain             ; wCurrentScreen == case in SndCheckSyncState
+7C27 .notSong2            ; wButtons == case in SndCheckSyncState
+
+
+
+
+; --- first-action / assert local names ---
+404F .sndClampAcc6Hi
+406E .sndClampAcc8Hi
+40B5 .sndClampAcc6Hib
+40C4 .sndStepAcc4
+4171 .sndClampAccAHi
+4190 .sndClampAcc4Hi
+41D7 .sndClampAccAHib
+41E6 .sndStepAcc8
+43B3 .sndFxTableJump
+49A4 .checkChanActiveInstr
+4A73 .sndSetVibratoParams
+4A7E .triggerNote
+4A9E .sndWritePanning
+4B31 .loadChanNote
+4B43 .setChanCmdStep
+4D2B .readChainPhrase
+4D66 .sndQueueSyncByte
+4D69 .sndSplitPhraseNibbles
+4DE6 .readChainPhrase
+4F7C .setChanNoteStep
+5057 .loadChanCmdRate
+506C .sndTableStepDispatch
+5249 .sndReadGrooveOrSpeed
+5370 .sndRunTableStep
+53BE .sndRunTableStepb
+5407 .sndRunTableStepc
+54E4 .sndAdvanceStatePtrs
+54F4 .sndAdvanceStatePtrsb
+5504 .sndAdvanceStatePtrsc
+5535 .sndAdvanceStatePtrsd
+554F .sndAdvanceStatePtrse
+5562 .sndAdvanceStatePtrsf
+571F .initEnvNoi
+5CBC .storeChanFinetuneWavHi
+5CCA .storeChanFinetuneWavHib
+5CE4 .storeChanFinetuneWavHic
+5CF2 .storeChanFinetuneWavHid
+5F91 .sndSetChanState5FA7
+5F9F .storeChanRetrigRate
+6493 .rand
+657D .sndResetPitchState
+664C .sndSetupWaveTrigger
+6668 .applyPitchBend
+67B3 .checkFxChannel
+685E .triggerNote
+6A79 .startEnvNoi
+6B9F .loadSelLeft
+6DDE .sndAnyChannelActive
+6E2C .sndStartChannels
+6F80 .ok
+6F8B .okb
+7023 .setChanFinetuneNoi
+71BF .checkPlayMode
+72B1 .sndQueueSyncByte
+72B4 .sndChanStateMachine
+72EA .sndSplitPhraseNibbles
+7304 .sndReadChainTranspose
+7373 .sndReadChainTransposeb
+74DD .sndReadCursorByte
+74E0 .sndAdvanceGroove
+75A9 .sndLoadChannelInstr
+75D9 .sndTransposeNote
+7629 .sndAdvanceChainRow
+7646 .sndSplitPhraseNibbles
+7803 .sndAdvanceGrooveCursor
+7829 .sndStepAllChannels
+7846 .checkWavMode
+785A .sndUpdateAllChannels
+7875 .sndTick
+78F8 .checkSyncMode
+7906 .setSyncTick
+790B .checkPlayMode
+791C .checkSavedScreen
+7927 .ok
+7B6C .setSyncRun
+7B73 .loadButtons
+7B8F .sndSetChannelEnable
+7BD8 .ok
+7C59 .loadCurrentScreen
+7D01 .sndCheckSyncState
+7D07 .syncStopTransport
+7D77 .stopEnvNoi
+49C6 .lookupNote                ; per-channel note path: build period-table + slide-src pointers
+49E3 .useNoteTable              ; slide-src set: use the full note->period table (wNotePeriodLo)
+4A04 .computeFreq               ; compute channel period from note (+PU2 transpose), store to wChanFreq
+4A1D .noTranspose               ; non-PU2: transpose = 0
+4A1E .addTranspose              ; add note+transpose, index the period table
+4A25 .storeFreq                 ; write the resolved period to wChanFreq
+
+
+; --- full local naming (block signature) ---
+4027 .cont
+402C .cont_2
+4062 .cont
+4064 .setPitchModA
+4082 .checkPitchModA
+409E .readFxValue
+40BA .setPitchModA_2
+40C7 .checkPitchModA_2
+40FB .loadPitchModB
+4109 .cont
+4121 .loadPitchModB
+412F .cont
+4142 .loadPitchModA
+4150 .storePitchModA
+4154 .voice2
+4184 .cont
+4186 .setPitchModB
+41A4 .checkPitchModB
+41C0 .readFxValue
+41DC .setPitchModB_2
+41E9 .checkPitchModB_2
+421D .loadPitchModB
+422B .cont
+4243 .loadPitchModB
+4251 .cont
+4264 .loadPitchModB
+4272 .storePitchModB
+4280 .cont
+4282 .step
+429C .storeFxValue
+42AA .storeIdleFrames
+42C3 .loadNoteOctave
+42C6 .storeIdleFrames_2
+42CD .readSoundCh
+42FC .cont
+42FD .step
+42FE .storeIdleFrames_3
+4318 .setChanPitchCur
+4330 .readSoundCh_2
+434D .loadIdleFrames
+436F .loadFxValue
+43A7 .testBit7
+43BC .readSoundCh_3
+45FB .readFxValue
+462B .readFxValue_2
+464A .testBit7
+4651 .setNoisePoly
+468B .setChanTableRow1
+46E8 .readFxValue
+4704 .readFxValue
+4715 .readFxValue_2
+4744 .loadFxChannel
+4787 .loadOscBankB
+479C .cont
+47E5 .readFxValue
+47F8 .readFxValue_2
+4808 .storeFxWaveParam
+4823 .readFxValue
+4828 .usePU1Sweep
+48C5 .readGroove
+48CA .loadPtrNoteCountdown
+4910 .cont
+4925 .setChanActive
+4937 .cont_2
+493D .cont_3
+493E .cont_4
+4981 .storeOscBankB
+4A33 .checkSyncMode
+4A46 .readSoundCh
+4A6F .sndSetVibratoParams_2
+4A78 .sndCmdJumpTable
+4A96 .readSoundCh_2
+4AC4 .loadSndUpdateFlags
+4AD7 .loadChanNote_2
+4AE9 .loadChanFreq
+4AFA .readSoundCh
+4B23 .setChanPitchCur
+4B48 .loadFxCommand
+4B5E .decChanNoteCountdown
+4B67 .checkOscBankB
+4B78 .checkOscBankB_2
+4BEC .loadChanChainTrans
+4BF4 .readSoundCh
+4C00 .cont
+4C01 .readSoundCh_2
+4C14 .cont_2
+4C20 .loadPtrNote
+4CB4 .cont
+4CEA .loadChanNextPhrase
+4D4F .cont
+4D50 .cont_2
+4D52 .loadRetrigger
+4D5D .readSoundCh
+4D86 .loadChanActive
+4DD0 .setChanChain
+4E51 .cont
+4E63 .ret00
+4F61 .setChanTableStep
+4F6D .setChanTableStep_2
+4F7B .setChanNoteStep_2
+4F82 .readSoundCh
+4FA0 .loadChanVibShape
+4FAF .loadChanVibShapePu1Hi
+4FE1 .setChanNextPhrase
+4FF7 .setChanNextPhrase_2
+500D .sndReadSramByteVia
+5029 .decChanFreq
+5034 .step
+5184 .storeSndDataStride
+5193 .loadPtrNote
+51ED .loadPtrNote_2
+520E .cont
+5212 .readSoundCh
+5222 .sndSetupLfo
+5227 .loadPtrTableStep
+5275 .sndBank0Call7362
+5286 .readSoundCh_2
+5297 .loadChanCmdVal
+52A1 .useSndDataStride
+52CB .sndBank0Call7362_2
+52DC .readSoundCh_3
+52ED .loadChanCmdValWavHi
+52F7 .useSndDataStride_2
+5323 .loadChanCmdWavHi
+533B .loadPtrNoteCountdown
+5392 .loadChanActive
+53DA .loadChanActive_2
+5427 .loadChanActive_3
+5487 .readSoundCh
+54AA .loadSndDataPtr
+54BA .readSoundCh_2
+5514 .checkChanRestart
+5588 .storeFrameSkip
+55EC .setChanNoteTrigger
+55F6 .ret00
+5605 .sndDecodeNibbles
+561C .sndDecodeNibbles
+5655 .readSoundCh
+56B2 .testBit4
+5702 .branch
+5709 .initEnvPu1
+57A2 .loadFxWaveParam
+57B5 .storeWavMode
+57D1 .loadFxWaveParam_2
+57E3 .checkWavMode
+5801 .loadFxWaveParam_3
+5819 .step
+581E .loadFxWaveParam_4
+5836 .loadFxWaveParam_5
+587F .index
+59A6 .testBit5
+59AC .storeChanTable
+59D5 .storeFxNoiseNote
+59FA .storeChanTablePlayed
+5A0C .storeFxNoiseNote_2
+5A14 .loadSoundParams
+5A8B .testBit5
+5A91 .storeChanTable
+5ABA .storeFxNoiseNote
+5ADF .storeChanTablePlayed
+5AF1 .storeFxNoiseNote_2
+5AF9 .loadSoundParams
+5B9A .testBit5
+5BA0 .storeChanTable
+5BC9 .storeFxNoiseNote
+5BEE .storeChanTablePlayed
+5C00 .storeFxNoiseNote_2
+5C08 .loadSoundParams
+5C36 .storeWavLevel
+5C77 .storeRetrigger
+5C9C .useSoundParams
+5CC1 .storeChanFinetune
+5CCF .loadOscLoopB
+5CE9 .storeChanFinetune_2
+5CF5 .loadChanNote
+5D34 .storeOscLoopB
+5D38 .loadSoundParams_2
+5DA0 .storeOscLoopB_2
+5DA5 .storeOscLoopB_3
+5DB6 .cont
+5E04 .testBit5
+5E0A .storeChanTable
+5E33 .storeFxNoiseNote
+5E58 .storeChanTablePlayed
+5E6A .storeFxNoiseNote_2
+5E72 .loadSoundParams
+5EC7 .readSoundCh
+5F64 .setrAUD4POLY
+5F7E .storeChanRetrigRate_2
+5FFD .cont
+5FFE .sndWritePanning
+600E .setrAUDVOL
+60EF .loadRetrigger
+6116 .setrAUD3ENA
+612A .storeRetrigger
+6149 .cont
+614C .storeRetrigger_2
+6156 .loadChanNote
+6163 .selectOscBank
+617C .loadWavLevel
+618D .loadChanNote_2
+61A4 .loadWavLevel_2
+61D6 .ret11
+61E4 .cont
+61E7 .ret10
+61EB .ret01
+61ED .readSoundCh
+61FD .readAUDTERM
+62DC .readSoundCh
+6310 .step
+6338 .checkSndUpdateFlags
+635D .readFxValue
+6399 .cont
+63BE .cont_2
+63CA .loadOscLoopB
+6402 .setOscLoopB
+644D .setOscLoopB_2
+64F9 .readFxValue
+6521 .loadFxChannel
+670F .readSoundCh
+672E .cont
+6747 .sndFxParsePitchVal
+6753 .cont_2
+676C .sndFxParsePitchVal_2
+6778 .cont_3
+6791 .loadFxChannel
+67AA .sndFxParsePitchVal_3
+6846 .readSoundCh_2
+6873 .loadFxChannel_2
+689A .loadFxChannel_3
+68AD .checkFxCommand
+68C9 .cont_4
+68D4 .setChanCmdCountdown
+68E9 .sndClampNoteRange
+68F1 .sndStepPitchVibNoi
+6951 .setChanCmdCountdown
+6961 .cont
+6986 .cont_2
+69B2 .useChanCmdCountdown
+69FA .cont
+69FC .cont_2
+69FF .testBit6
+6A0D .startEnvPu1
+6A35 .testBit6_2
+6A43 .startEnvPu2
+6A6B .testBit6_3
+6AEA .loadChainRow
+6B08 .add16
+6B17 .loadSongRow
+6B2D .add16_2
+6BE0 .readSoundCh
+6D34 .readSoundCh_2
+6D59 .readSoundCh_3
+6E64 .add16
+6EA0 .add16_2
+6EAC .step
+6EDD .index
+6F0D .index_2
+6F3D .index_3
+6F99 .index
+6FEF .setWavMode
+6FF9 .loadWavMode
+7028 .incWavMode
+7030 .setFxWaveParam2
+703B .decWavMode
+709A .modU8
+70D5 .sndSetChanState5FBE
+70DE .incRetrigger
+70E6 .loadRetrigger
+710D .decRetrigger
+715E .incOscActive
+716D .readSoundCh
+71A4 .cont
+71B8 .checkPlayMode_2
+71DC .loadPtrPhraseRow
+7202 .checkArg
+7254 .readSoundCh_2
+730A .setPtrChainRow
+733C .loadPtrChainRow
+7345 .setPtrPhrase
+7376 .cont_2
+738D .loadChanCmdVal
+7391 .rand
+73B5 .sndApplyTablePitch
+73C4 .cont
+7458 .readSoundCh
+7467 .readSoundCh_2
+7489 .readSoundCh_3
+7524 .loadPtrNoteCountdown
+7531 .readSoundCh
+7570 .checkKbdTranspose
+75AC .readSoundCh_2
+7612 .loadPtrPhraseRow
+7632 .readSoundCh
+7707 .setOscActive
+773B .readSoundCh_2
+7763 .sndBank0Call5074
+777A .checkOscActive
+7797 .readSoundCh_3
+77EE .readSoundCh_4
+7878 .setOscActive
+78BA .ret00
+78BF .readSoundCh
+78DA .cont
+7955 .cont
+7956 .checkSavedScreen
+7967 .cont_2
+796B .checkChainRow
+7975 .cont_3
+7979 .loadSyncMode
+7986 .cont_4
+7987 .checkSyncMode
+7997 .cont_5
+7998 .cont_6
+79A1 .cont_7
+79A5 .cont_8
+79AC .cont_9
+79B0 .readSoundCh
+7A45 .readSoundCh_2
+7A78 .readSoundCh_3
+7AB2 .loadChainRow
+7AF0 .cont_10
+7AF1 .cont_11
+7B02 .loadChainRow_2
+7B3E .readSoundCh_4
+7B87 .setSyncTick
+7C82 .setrAUDENA
+7CA7 .readSoundCh
+7CB0 .memSet
+7D0A .setSongRow
+7D43 .stopEnvPu1
+7D50 .stopEnvPu2
+7D5D .cont
+7D81 .readSoundCh
+7DFE .cont
+7E08 .readSoundCh
+7E26 .cont_2
+7E29 .readFxValue
+7E34 .loadChanVibType
+7E56 .readSoundCh_2
+7E84 .readSoundCh_3
+7EB0 .toSndUpdatePitchModFlagCur
+7EB3 .readSoundCh_4

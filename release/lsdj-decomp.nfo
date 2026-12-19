@@ -1,0 +1,90 @@
+  .==========================================================================.
+
+                  .:/        __      _____      ____          __      ///::.
+                 .:://      / /     / ___/     / __ \        / /     //::.
+                .:::///    / /      \__ \     / / / /   __  / /     /::.
+               .::::///   / /___   ___/ /    / /_/ /   / /_/ /     ::.
+              .:::::///  /_____/  /____/    /_____/    \____/     :.
+
+             _______________/ D E C O M P /________________________
+       00 C-4 I00 ---   01 --- --- ---   02 G-4 I00 ---   03 --- --- ---
+
+             A BYTE-MATCHING DECOMPILATION OF LITTLE SOUND DJ 9.4.2
+                      A RELEASE FROM CompanyCompanyCompany
+
+  '=========================================================================='
+
+  --[ RELEASE INFO ]----------------------------------------------------------
+
+  PROJECT ....... lsdj-decomp
+  TARGET ........ Little Sound Dj 9.4.2 for Game Boy (1 MiB ROM)
+  MILESTONE ..... 660 functions in C, ROM rebuilds exactly
+  DATE .......... 2026-12-18
+  STATUS ........ ROM rebuilds byte-for-byte. Verified in the build, not on
+                  hardware.
+  PLATFORM ...... Builds on arm64 macOS. Other hosts untested.
+  REQUIRES ...... Your own LSDj 9.4.2 ROM, RGBDS 1.0.1, Make, Python 3
+  ROM SHA-1 ..... 200fe7ffb1b7933de32bb6b528d97457ee6a6558
+  ROM INCLUDED .. No. It is Johan Kotlinski's work. Buy it from him.
+  PROTECTION .... SDCC 2.2.1 register allocator
+  SOURCE ........ https://github.com/company-company-company/lsdj-decomp
+  DISCORD ....... https://discord.companycompany.company
+
+  --[ RELEASE NOTES ]---------------------------------------------------------
+
+   * 660 functions and 108,545 bytes of the ROM are now built from C and
+     checked against the original, byte for byte.
+
+   * 320 of them match straight out of the compiler. The other 340 also
+     need documented lowering passes to reach the exact instructions.
+     They are listed, tested, and counted.
+
+   * The instrument screen turned out to be one function: 9,820 bytes,
+     1,652 lines of C, one shared stack frame. Ten things I had been
+     calling functions were its switch cases.
+
+   * A written specification of the save format, song data and sound
+     engine ships in docs/.
+
+   * 7,545 symbols inherited from the 9.4.0 disassembly are address-verified
+     against 9.4.2.
+
+  --[ BUILD ]-----------------------------------------------------------------
+
+     cp /path/to/lsdj9_4_2.gb baserom.gb
+     make verify-rom
+     make compare
+
+  make compare regenerates the assembly, compiles the C, and fails unless
+  the result is identical to your ROM. The native GBDK 2.95 toolchain has
+  its own build step. See README.md.
+
+  --[ KNOWN LIMITS ]----------------------------------------------------------
+
+   * The rest of the ROM is still labelled assembly and data. Nobody has
+     audited how much of it is code that could become C.
+
+   * Names inherited from 9.4.0 are address-checked. Their meanings are
+     not all re-checked against 9.4.2 behaviour.
+
+   * The original Windows compiler agrees with the rebuilt one on all 519
+     functions it built, so the 340 are not a tooling fault. Either the
+     author's compiler differed or his C did. That is the open problem.
+
+  --[ GREETS ]----------------------------------------------------------------
+
+  JOHAN KOTLINSKI .. wrote Little Sound Dj. All of this is a footnote to it.
+  GMOBEN ........... lsdj-decompiled, the MIT 9.4.0 symbol baseline ported here.
+  MICHAEL HOPE ..... GBDK 2.95 and the release archive that kept it alive.
+  SDCC ............. the compiler, including the parts I argued with.
+  RGBDS ............ assembler and linker for the rebuild.
+
+  BUILT WITH: Claude, Codex and Gemini wrote candidate C and tooling under
+  supervision. Every accepted function passed the same byte-match gate.
+
+  A greet is thanks. It is not an endorsement by anyone named.
+
+  ----------------------------------------------------------------------------
+                          SOME ASSEMBLY WAS REQUIRED.
+                CompanyCompanyCompany  .  companycompany.company
+  ----------------------------------------------------------------------------

@@ -1,0 +1,17 @@
+[
+  {
+    "function": "DrawSampleNameCell",
+    "source": "tools/match/candidates/luna_sample_name_cell.c",
+    "offset": "0x18026",
+    "size": 55,
+    "symbols": {
+      "wWordClipCell0": "0xc935", "wSampleNoteString": "0xc43a",
+      "ModU8": "0x374a", "ChainScaleValue": "0x4000",
+      "ReadKitSampleName": "0x1760", "DrawString": "0x2f1e"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/screen.peep",
+    "fold_conditional_trampolines": true
+  }
+]

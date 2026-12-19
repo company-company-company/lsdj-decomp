@@ -1,0 +1,16 @@
+[
+  {
+    "function": "MapStartTransition",
+    "source": "tools/match/candidates/luna_bank5_fourth.c",
+    "offset": "0x1420c",
+    "size": 14,
+    "symbols": {
+      "MapMoveDir": "0xc903",
+      "SCX": "0xff43",
+      "SCY": "0xff42"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/hardware_literals.peep"
+  }
+]

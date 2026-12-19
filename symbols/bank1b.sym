@@ -1,0 +1,537 @@
+; Bank $1B symbol map -- Project / File / Help screens + UI text.
+; See docs/editors.md and docs/sync.md. First-pass carve: the major string
+; tables are marked as data in the disasm command; some embedded graphics/jump
+; tables are still shown as code (byte-safe) and will be refined.
+
+4A62 DrawHelpScreen   ; Help screen (idx 14): renders the help/command-list text
+5C17 DrawProjectScreen ; Project screen draw: edits song-global properties at SRAM bank1 $BFB2+ (song offset $3FB2: tempo/transpose/sync/font/colorset/clone; see data_model.md)
+58B1 DrawSyncField   ; Project SYNC field: read $CB66, draw mode string to VRAM $9885
+59B7 SyncModeNames   ; sync-mode display names "OFF"/"LSDJ"/"MIDI"/... (7-byte stride)
+
+; --- Project/File data tables + strings ---
+4C6A AlnumChars      ; "0123456789ABCDEF..." digit/letter table (hex + filename display)
+5117 TxtSaveAs       ; "SAVE AS:"/"NAME:" prompts
+52D8 TxtSaving                  ; "SAVING..."
+5C03 TxtClockLabels  ; "PLAY %d:"/"WORKED %d:" (total/work-time clock)
+6A5C CloneModeNames2 ; "SLIM"/"DEEP" + "RESET CART..." (reset-cartridge menu)
+6C38 ProjScreenGfx   ; 1152-byte tile/graphics block copied to WRAM $D000 by $6B88
+5D4F CloneModeNames  ; clone-mode display names "DEEP"/"SLIM" (5-byte stride)
+5B7A DrawSyncSubSetting ; draw PS/2 DELAY (KEYBD) or TICKS/STEP (analog) value beside SYNC
+5126 CloseNameEditor            ; leave the name editor -> wNameReturnScreen (FILE flow shows "SAVING...")
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+401B DrawStringAtXY             ; GetTilemapAddr(x,y) + DrawString
+49F8 ProjDrawHelpEntry          ; draw help-list line index $c934 (text via ROM tables $408E/$4058); palette by arg
+4A4D ProjRedrawHelpSel          ; if $c933==0, redraw current help entry (<-DrawHelpScreen)
+4A79 ProjHelpSelectNext         ; move help selection down: redraw old highlighted, inc $c934, redraw new normal
+4AA6 ProjHelpSelectPrev         ; move help selection up: redraw old highlighted, dec $c934, redraw new normal
+4AC5 GotoProjectScreen          ; wCurrentScreen=9 + RedrawScreen (FarCall home $24dd)
+4ADB ProjHelpReset              ; $c933=0, refresh ($17fb), DrawHelpScreen
+4AE7 DrawNameEditArrows         ; draw the name editor '<' '>' arrows at the letter position
+4B6D ProjHelpOpenSelected       ; activate selected help entry $c934: set $c933, load its string via DrawNameEditArrows
+4C30 ProjDrawNameFieldHw        ; draw text field at $c42d/$c42e (palette per hGameboyType) via DrawTextField
+4C96 ProjDrawNameField          ; draw text field at $c42d/$c42e (palette 0) via DrawTextField
+4CBA DrawProjTextField          ; draw a project-screen text field (highlight-aware) at computed coords
+5303 DrawNameEditCursor         ; letter-position highlight in the name editor (wKbdLetterPos, DrawTextField)
+569C DrawFontColorFields        ; draw the FONT (wFont) and COLOR SET (wColorSet) project rows
+5782 SaveSyncMode               ; wSyncMode -> song property $bfbd
+5796 DrawSyncMode2Field         ; draw + persist wSyncMode2 (song property $bfbf)
+57C1 ProjSyncStateFlag          ; predicate combining wSyncMode (1/3) and $cb6b
+582C SaveTempoProps             ; wTempo -> $bfb4, wTempoMode -> $bfcc song properties
+5853 ProjCommitVram             ; $2bc4 -> $2c3c (commit a queued VRAM write)
+5861 ProjQueueVramWrite         ; spin until wRedrawPending<6, set wVramCursor=$9846, then ProjCommitVram
+5876 DrawKeyRepeatField         ; draw the KEY DELAY/REPEAT values (wKeyDelay/wKeyRepeat)
+5896 ProjSyncModeIs567          ; return 1 if wSyncMode in {5,6,7}
+5952 DrawSyncModeField          ; draw the SYNC mode field (palettes + DrawTextField)
+5A07 ProjCalcFieldTile          ; compute a field tile/value from index $c9a4 (ROM $5776) + flag $c9a3
+5A42 ProjDrawSyncField          ; draw a project/sync field via ProjCalcFieldTile + DrawTextField (index $c9a4)
+5A90 ProjDrawSyncFieldHw        ; like ProjDrawSyncField but palette per hGameboyType
+5AE3 DrawDecimalField           ; draw a small decimal value ("%d" via DrawFormat)
+5B09 ProjSyncModeIs015          ; return 1 if wSyncMode in {0,1,5}
+5B23 DrawPrelistenField         ; PRELISTEN field: "ON "/"OFF"/"N/A" by wPrelisten + sync mode
+5B62 ProjDrawSyncLabel          ; set wVramCursor=$992a, src $c566/$c567, then DrawPrelistenField
+5D7C ProjectScreenRefresh       ; drain buttons, clear tilemap, DrawProjectScreen + map row
+6988 ApplySettingsAndRedraw     ; delay, LoadProjectSettings(0), clear, redraw frame -- 63 call sites
+6A8C ProjScrollTextStep         ; marquee step: manage $c9aa/$c9ab state, shift 7-byte buffer $c9ac (via $3843)
+70B8 GetInstrEnvBytes           ; read the instrument's envelope input bytes (x2 ReadCurInstrByte)
+7200 PlotEnvCurve               ; plot env-graph column y at x into wDecompBuf, filling gap from wEnvPlotX (<$40)
+726E ComputeEnvelope            ; precompute envelope data for the current instrument (UpdateInstrEnvelope core)
+74E4 UpdateEnvSprites           ; write the envelope OAM markers (SetOAMByte x2, 8-slot bound)
+; --- functions called from bank 0 (this bank paged in) ---
+6B7A LoadSongData       ; load the working song (called by InitAndLoadSong)
+5DBF ProjectDrawField   ; project field draw ($c9a4)
+53E8 NameEditorInput            ; name-editor per-frame input (letter select; FILE save flow aware)
+4BC3 ProjectInitLatch           ; latch $c933 (project screen one-time init flag)
+
+4E8A OpenNameEditor             ; save screen -> wNameReturnScreen, init letter input (wKbdLetterPos) for instr/file/word names
+754F UpdateInstrEnvelope        ; envelope-bearing types only (PULSE/NOISE): recompute envelope data after instrument edit
+5B06 TxtPctD1B                  ; "%d"
+5B56 TxtOn1B                    ; "ON "
+5B5A TxtOff1B                   ; "OFF"
+5B5E TxtNA                      ; "N/A"
+5716 ColorSetNames              ; 5-char COLOR SET names ("AIRY"...; indexed wColorSet*5)
+6FFE ScrollStepTable            ; scroll index-step table (ProjScrollTextStep)
+703C EnvVolumeRamps             ; 8-byte volume ramp rows (envelope precalc family; computed base from ScrollStepTable region)
+4058 HelpMenuPtrs               ; dw pointers to the 16 help-menu line strings
+4098 TxtHelpTitle               ; "HELP / V9.4.0"
+40A6 TxtHelpBlank1              ; "" empty help line
+40A7 TxtHelpScreens             ; "SCREENS:"
+40B0 TxtHelpBlank2              ; "" empty help line
+40B1 TxtHelpSong                ; "SONG"
+40B6 TxtHelpChain               ; "CHAIN"
+40BC TxtHelpPhrase              ; "PHRASE"
+40C3 TxtHelpInstr               ; "INSTR"
+40C9 TxtHelpGroove              ; "GROOVE"
+40D0 TxtHelpWave                ; "WAVE"
+40D5 TxtHelpBlank3              ; "" empty help line
+40D6 TxtHelpCmdList             ; "COMMAND LIST"
+40E3 TxtHelpBlank4              ; "" empty help line
+40E4 TxtHelpLiveMode            ; "LIVE MODE"
+40EE TxtHelpSelCopy             ; "SELECT/COPY/PASTE"
+4100 TxtHelpMuteSolo            ; "MUTE/SOLO/PAN"
+4078 HelpPagePtrs               ; dw -> the 11 help content pages (entry 0 = none)
+408E HelpSelectLines            ; selectable help-menu line indexes (SONG..MUTE/SOLO/PAN)
+410E TxtHelpPageSong            ; "SONG SCREEN" help page
+4248 TxtHelpPageLive            ; "LIVE MODE" help page
+430E TxtHelpPageChain           ; "CHAIN SCREEN" help page
+441A TxtHelpPagePhrase          ; "PHRASE SCREEN" help page
+4529 TxtHelpPageInstr           ; "INSTR SCREEN" help page
+4613 TxtHelpPageGroove          ; "GROOVE SCREEN" help page
+467F TxtHelpPageWave            ; "WAVE SCREEN" help page
+472F TxtHelpPageCmds            ; "COMMAND LIST" help page (<A> RUN TABLE...)
+482B TxtHelpPageCopy            ; "SELECT/COPY/PASTE" help page
+4971 TxtHelpPageMute            ; "MUTE/SOLO/PAN" help page
+4146 TxtHelpSongCont1           ; SONG help page text continuation (scroll split)
+414E TxtHelpSongCont2           ; SONG help page text continuation
+4153 TxtHelpSongCont3           ; SONG help page text continuation
+4241 TxtHelpSongTail            ; tail of the SONG help page ("...UP/DOWN")
+454B TxtHelpInstrCont1          ; INSTR help page text continuation
+4552 TxtHelpInstrCont2          ; INSTR help page text continuation
+4559 TxtHelpInstrCont3          ; INSTR help page text continuation
+464F TxtHelpGrooveCont1         ; GROOVE help page text continuation
+494D TxtHelpCopyCont1           ; SELECT/COPY/PASTE help page continuation
+4C75 NameRowsAJ                 ; name-editor letter row "ABCDEFGHIJ"
+4C80 NameRowsKT                 ; name-editor letter row "KLMNOPQRST"
+4C8B NameRowsUZ                 ; name-editor letter row "UVWXYZ" + edit glyphs (x, space, >, w)
+5120 TxtNameColon               ; "NAME:"
+52E2 TxtFail1B                  ; "FAIL!"
+52E8 TxtOutOfMemory1B           ; "OUT OF MEMORY!"
+52F7 TxtOk1B                    ; "OK!  "
+59C5 TxtSyncMidi                ; "MIDI  " sync mode name
+59CC TxtSyncKeybd               ; "KEYBD " sync mode name
+59D3 TxtSyncAnaIn               ; "ANA.IN" sync mode name
+59DA TxtSyncAnOut               ; "AN.OUT" sync mode name
+59E1 TxtSyncPs2                 ; "PS/2 " sync mode name
+5C0C TxtWorkedFmt               ; "WORKED %d:" total-work-time display
+5D75 TxtClockFmt                ; "%d:%d:" clock format
+6A66 TxtResetCartridge          ; "RESET CARTRIDGE?"
+6A77 TxtYes1B                   ; "YES"
+6A7B TxtNo1B                    ; "NO"
+6A7E TxtResetMemory             ; "RESET MEMORY!"
+
+; --- structural local names (loop heads / common exits) ---
+4022 .loop                ; loop head in DrawStringAtXY
+4054 .done                ; common exit of DrawStringAtXY
+4A61 .done                ; common exit of ProjRedrawHelpSel
+4AA4 .done                ; common exit of ProjHelpSelectNext
+4AC4 .done                ; common exit of ProjHelpSelectPrev
+4AF9 .loop                ; loop head in DrawNameEditArrows
+4B69 .done                ; common exit of DrawNameEditArrows
+4CD7 .loop                ; loop head in DrawProjTextField
+4D18 .loop2               ; loop head in DrawProjTextField
+4EB9 .loop                ; loop head in OpenNameEditor
+4F94 .loop2               ; loop head in OpenNameEditor
+51BC .loop                ; loop head in CloseNameEditor
+51C5 .loop2               ; loop head in CloseNameEditor
+520D .loop3               ; loop head in CloseNameEditor
+5216 .loop4               ; loop head in CloseNameEditor
+5698 .done                ; common exit of NameEditorInput
+58B0 .done                ; common exit of ProjSyncModeIs567
+59B5 .done                ; common exit of DrawSyncModeField
+5B22 .done                ; common exit of ProjSyncModeIs015
+5B54 .done                ; common exit of DrawPrelistenField
+5C01 .done                ; common exit of DrawSyncSubSetting
+5D7D .loop                ; loop head in ProjectScreenRefresh
+5D86 .loop2               ; loop head in ProjectScreenRefresh
+6A5A .done                ; common exit of ApplySettingsAndRedraw
+6AF8 .loop                ; loop head in ProjScrollTextStep
+6B2A .loop2               ; loop head in ProjScrollTextStep
+6B76 .done                ; common exit of ProjScrollTextStep
+6B99 .loop                ; loop head in LoadSongData
+6BAA .loop2               ; loop head in LoadSongData
+720E .loop                ; loop head in PlotEnvCurve
+72BF .loop                ; loop head in ComputeEnvelope
+7318 .loop2               ; loop head in ComputeEnvelope
+7333 .loop3               ; loop head in ComputeEnvelope
+73A7 .loop4               ; loop head in ComputeEnvelope
+73CF .loop5               ; loop head in ComputeEnvelope
+7429 .loop6               ; loop head in ComputeEnvelope
+7458 .loop7               ; loop head in ComputeEnvelope
+749D .loop8               ; loop head in ComputeEnvelope
+74EB .loop                ; loop head in UpdateEnvSprites
+754B .done                ; common exit of UpdateEnvSprites
+756E .done                ; common exit of UpdateInstrEnvelope
+
+; --- structural local names (loop heads / common exits) ---
+4BED .down                ; wButtons == case in ProjectInitLatch
+4BF8 .up                  ; wButtons == case in ProjectInitLatch
+4C03 .a                   ; wButtons == case in ProjectInitLatch
+4C16 .b                   ; wButtons == case in ProjectInitLatch
+4EF4 .notFile             ; wButtons == case in OpenNameEditor
+5450 .a                   ; wButtons == case in NameEditorInput
+558E .sel                 ; wButtons == case in NameEditorInput
+55A1 .start               ; wButtons == case in NameEditorInput
+55A9 .down                ; wButtons == case in NameEditorInput
+55DE .right               ; wButtons == case in NameEditorInput
+5613 .up                  ; wButtons == case in NameEditorInput
+5647 .left                ; wButtons == case in NameEditorInput
+567B .b                   ; wButtons == case in NameEditorInput
+5DFF .notA                ; wButtons == case in ProjectDrawField
+5EE1 .right               ; wButtons == case in ProjectDrawField
+5EEE .left                ; wButtons == case in ProjectDrawField
+64FB .down                ; wButtons == case in ProjectDrawField
+6587 .up                  ; wButtons == case in ProjectDrawField
+
+
+
+
+; --- first-action / assert local names ---
+4C29 .projHelpReset
+4EB4 .setKbdLetterPos
+4EDB .checkKbdLetterPos
+4EE7 .checkCurrentScreen
+4F40 .loadSelectDigitPal
+4F7D .setKbdCursorCol
+4F8A .setVramCursor
+5064 .loadKbdLetterPos
+5081 .checkGameboyType
+5090 .checkNameEditIsInstr
+50C1 .loadKbdLetterPosb
+50DB .checkGameboyTypeb
+50EA .loadKbdCursorRow
+519A .setVramCursor
+51D1 .setVramCursorb
+51FC .setVramCursorc
+521F .setRedrawPending
+5227 .checkNameEditIsInstr
+52BE .loadNameReturnScreen
+532B .checkKbdLetterPos
+53F8 .checkNameReturnScreen
+5421 .checkButtons
+545D .checkKbdCursorRow
+548A .closeNameEditor
+54DA .ok
+5537 .checkGameboyType
+55C4 .checkButtonsSame
+55D6 .projDrawNameFieldHw
+55F9 .checkButtonsSameb
+560B .projDrawNameFieldHwb
+562D .checkButtonsSamec
+563F .projDrawNameFieldHwc
+5661 .checkButtonsSamed
+5673 .projDrawNameFieldHwd
+5923 .setVramCursor
+5AA2 .projCalcFieldTile
+5BC5 .drawStringTile20
+5BC8 .drawStringTile20b
+5C94 .setVramCursor
+5CD7 .setVramCursorb
+5E0A .checkButtons
+5E5D .checkSelectHeld
+5E72 .setSelectHeld
+5E99 .checkSelectHeldb
+5EBC .setSelectHeldb
+5EFB .clearProjCursor
+5F27 .projSyncStateFlag
+5F48 .checkTempo
+5F55 .checkTempoMode
+5F78 .checkTransposeDirty
+5F8C .incSongTransposeDisp
+5F9D .checkButtonsSame
+5FAA .checkSyncMode
+5FC3 .incSyncMode
+5FC7 .saveSyncMode
+5FCA .setSyncState
+5FFB .checkCloneMode
+6022 .checkButtonsSameb
+602F .checkGameboyType
+6045 .checkGameboyTypeb
+605B .incColorSet
+60A4 .checkKeyRepeat
+60BA .setAHeld
+60E3 .setPrelisten
+6103 .clearProjCursorb
+612F .checkColorSet
+6144 .decColorSet
+618D .projSyncStateFlagb
+61AE .checkTempoModeb
+61BA .checkTempob
+61DD .checkTransposeDirtyb
+61F1 .decSongTransposeDisp
+6202 .checkButtonsSamec
+620F .loadSyncMode
+6227 .decSyncMode
+622B .saveSyncModeb
+622E .setSyncStateb
+6260 .checkCloneModeb
+6289 .checkKeyRepeatb
+629E .setAHeldb
+62C7 .setPrelistenb
+62E7 .loadProjCursor
+6301 .checkButtonsSamed
+630E .checkFont
+633E .projSyncStateFlagc
+634C .loadTempo
+6378 .checkTransposeDirtyc
+638C .loadSelectDigitPal
+63B3 .checkKeyDelay
+63C9 .setAHeldc
+63F2 .loadProjCursorb
+640C .projSyncStateFlagd
+641A .loadTempob
+6446 .checkTransposeDirtyd
+645A .loadSelectDigitPalb
+6481 .checkButtonsSamee
+648E .checkFontb
+64BD .checkKeyDelayb
+64D2 .setAHeldd
+6510 .checkProjCursor
+6529 .checkProjCursorb
+653F .projDrawSyncFieldHw
+659B .checkProjCursorc
+65B4 .checkProjCursord
+65CA .projDrawSyncFieldHwb
+6612 .checkAPressEnabled
+66AE .checkAPressEnabledb
+66BB .loadProjCursorc
+66DF .projSyncStateFlage
+677C .setCurrentScreen
+6794 .checkSyncModeb
+69A0 .checkGameboyType
+6A19 .checkButtonsSame
+6B72 .setTempo
+722A .ok
+7568 .computeEnvelope
+
+
+; --- full local naming (block signature) ---
+40CD .cont
+40F6 .cont
+4A33 .cont
+4A35 .cont_2
+4A58 .projDrawHelpEntry
+4A8E .projDrawHelpEntry
+4B17 .getTilemapAddr
+4B2D .cont
+4B35 .cont_2
+4B54 .drawStringIndexed
+4B5F .cont_3
+4B66 .cont_4
+4BD0 .cont
+4BD1 .checkButtons
+4C2C .ret01
+4C50 .cont
+4C52 .cont_2
+4C9D .loadKbdCursorCol
+4CAD .drawTextField
+4CF3 .cont
+4CF4 .checkArg
+4D06 .cont_2
+4D07 .setStringSrc
+4D63 .cont_3
+4D67 .cont_4
+4D7F .cont_5
+4D80 .drawStringIndexed
+4D93 .checkArg_2
+4D9E .cont_6
+4D9F .drawStringIndexed_2
+4DB2 .drawStringIndexed_3
+4DBE .cont_7
+4DD1 .cont_8
+4DD2 .drawStringIndexed_4
+4DE5 .checkArg_3
+4DF0 .cont_9
+4DF1 .drawStringIndexed_5
+4E04 .drawStringIndexed_6
+4E10 .cont_10
+4E1C .cont_11
+4E1D .drawStringIndexed_7
+4E30 .checkArg_4
+4E3B .cont_12
+4E3C .drawStringIndexed_8
+4E4F .drawStringIndexed_9
+4E60 .cont_13
+4E6A .cont_14
+4E70 .setStringSrc_2
+4ED9 .incKbdLetterPos
+4EF5 .cont
+4F2B .cont_2
+4FA1 .cont_3
+4FA3 .add16
+4FBA .drawStringIndexed
+4FC6 .setVramCursor_2
+4FDF .setVramCursor_3
+503F .cont_4
+5041 .cont_5
+5062 .loadKbdLetterPos_2
+508E .checkNameEditIsInstr_2
+509D .cont_6
+509F .cont_7
+50BF .loadKbdLetterPos_3
+50E8 .setKbdCursorRow
+51F0 .cont
+51F3 .setVramCursor_2
+5246 .loadSpeechCursorRow
+5271 .cont_2
+5292 .cont_3
+52FD .cont
+5340 .cont
+5342 .useKbdLetterPos
+537B .cont_2
+537D .useKbdLetterPos_2
+5398 .useKbdLetterPos_3
+53DA .cont_3
+53DC .drawStringIndexed
+540B .checkNameEditIsInstr
+541C .cont
+541E .checkButtons_2
+5477 .drawNameEditCursor
+5492 .loadKbdCursorRow
+5544 .cont_2
+5546 .cont_3
+556C .cont_4
+556E .useKbdLetterPos
+5589 .ret01
+5696 .cont_5
+57CF .cont
+57D0 .checkSyncRun
+57E2 .cont_2
+57E6 .checkSyncMode
+57F4 .cont_3
+57F5 .cont_4
+57FC .cont_5
+5800 .checkSyncMode_2
+580E .cont_6
+580F .cont_7
+5816 .cont_8
+581A .checkPlayMode
+5824 .cont_9
+5828 .cont_10
+58A9 .ret01
+58AE .cont
+58DE .drawString
+58EA .drawString_2
+58F6 .drawString_3
+5902 .drawString_4
+590E .drawString_5
+591A .drawString_6
+594D .cont
+598F .drawString
+59BE .cont
+59ED .cont
+59F9 .cont_2
+5A1D .cont
+5A1F .cont_2
+5A21 .cont_3
+5A22 .cont_4
+5A23 .checkFileScroll
+5A2C .cont_5
+5A30 .cont_6
+5A3A .cont_7
+5A3C .cont_8
+5AA0 .projCalcFieldTile_2
+5AF5 .drawFormat
+5B1B .ret01
+5B20 .cont
+5B3D .cont
+5B42 .drawString
+5B4B .drawString_2
+5BD1 .readSongByte
+5C2E .farCall
+5C8B .drawString
+5CCE .drawString_2
+5D9A .farCall
+5E00 .setProjCursor
+5E6D .ret00
+5EA9 .ret00_2
+5EAE .loadMapCol
+5F5F .farCall
+5FE9 .incSyncMode2
+5FF6 .ret01
+601D .ret01_2
+609F .ret01_3
+60B5 .ret01_4
+613F .ret00_3
+6188 .ret01_5
+61C4 .farCall_2
+624D .decSyncMode2
+625B .ret01_6
+6284 .ret01_7
+6299 .ret00_4
+6339 .ret01_8
+635F .farCall_3
+63C4 .ret01_9
+642D .farCall_4
+64B8 .ret01_10
+64CD .ret01_11
+6545 .setProjCursor_2
+656C .cont
+656E .cont_2
+6582 .ret01_12
+65D0 .setProjCursor_3
+65E2 .cont_3
+65E4 .cont_4
+660D .ret01_13
+661F .checkProjCursor_2
+6630 .checkProjCursor_3
+6704 .farCall_5
+6740 .farCall_6
+67C9 .ret01_14
+67CE .checkFileScroll
+680C .checkProjCursor_4
+6814 .cont_5
+687B .cont_6
+687D .cont_7
+6896 .setProjCursor_4
+68CD .farCall_7
+6924 .farCall_8
+6985 .cont_8
+69AE .farCall
+69BC .farCall_2
+69D7 .ret01
+69DC .ret00
+69E1 .setProjCursor
+69F6 .farCall_3
+6A14 .ret01_2
+6A29 .ret01_3
+6A2E .setCurrentScreen
+6A52 .ret01_4
+6A58 .cont
+6AA8 .setProjCursor
+6AB5 .checkProjCursor
+6AD3 .loadProjCursor
+6AF4 .useProjCursor
+6B26 .cont
+6B32 .loadProjCursor_2
+6B6F .setTempo_2
+6C18 .cont
+6C26 .cont_2
+6C2C .cont_3
+7134 .mulU16
+71A6 .cont
+71AD .mulU16_2
+71F7 .cont_2
+723E .cont
+7263 .setSavedSelBottom
+72BB .cont
+72C7 .memSet
+7338 .divU16
+7364 .add16
+7371 .cont_2
+73D7 .step
+740C .add16_2
+7419 .cont_3
+7460 .step_2
+748D .cont_4
+74A5 .step_3
+7565 .computeEnvelope_2

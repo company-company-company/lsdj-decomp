@@ -1,0 +1,17 @@
+[
+  {
+    "function": "MapCancelSelection",
+    "source": "tools/match/candidates/luna_bank5_second.c",
+    "offset": "0x1421a",
+    "size": 25,
+    "symbols": {
+      "CursorMode": "0xc413",
+      "FarCall": "0x179a",
+      "RestoreSelectionState": "0x747d"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "peephole": "tools/match/word_literals.peep",
+    "fold_conditional_trampolines": true
+  }
+]

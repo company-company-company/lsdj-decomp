@@ -1,0 +1,25 @@
+# Reviewed labels whose exact starting bytes changed between LSDj 9.4.0 and
+# 9.4.2. Columns: bank, old address, new address (or DROP), name, evidence.
+00	234D	234A	ProcessSyncByte	Unique mapped CALL target at bank 0 $14CB.
+00	2C1D	2C1A	.checkTempo	Mapped JP target from bank 0 $2BD8.
+00	32FE	32F8	.loadTileSlotAlloc	Mapped JR target from bank 0 $32F1.
+01	602F	602F	ScreenPalInstrPulse	Two unchanged pointer references; adjacent palette boundaries unchanged.
+01	65CF	65CF	ScreenPalSpeech	Two unchanged pointer references in bank 1 ($5673/$5691).
+02	4981	4981	.storeOscBankB	Unchanged JR target from bank 2 $497C.
+02	4C47	4C4A	.loop	Instruction-aligned loop body in SndAnyChannelActive.
+02	4C4E	4C51	SndStartChannel	Instruction-aligned function entry; matching call body moved +3.
+02	4C9C	4C9B	SndReadChainRow	Mapped CALL target from bank 2 $7870.
+02	4CA5	4CA3	.loop	Instruction-aligned loop body in SndReadChainRow.
+02	4CB6	4CB4	.cont	Both conditional branches converge on mapped instruction.
+02	4CBF	4CBD	SndAdvanceChainRow	Mapped CALL target from bank 2 $760F.
+02	5532	5535	.sndAdvanceStatePtrsd	Mapped JR target from old $5527 to new $552A.
+02	5FBE	5FCB	SndSetChanState5FBE	Instruction-aligned function entry after expanded preceding routine.
+02	702E	703B	.decWavMode	Instruction-aligned timer decrement block.
+02	7032	703F	.done	Four mapped JP targets converge on POP BC / RET.
+02	7034	7041	SndLoadWaveFrame	Mapped CALL target from bank 2 $7829.
+02	7084	709A	.modU8	Instruction-aligned second modulo/division path.
+02	70BD	70D5	.sndSetChanState5FBE	Instruction-aligned SRAM-disable and reset block.
+02	70CE	70E6	.loadRetrigger	Mapped JR target from old $70CA to new $70E2.
+02	70F5	710D	.decRetrigger	Mapped JP/JR convergence at frame-timer decrement.
+02	7FF0	DROP	WavFreqTable	Both ROMs are $FF padding here; numeric $7FF0 references are SRAM init data.
+1E	7AD9	7AD8	.cont	Instruction-aligned LD DE block; surrounding routine moved -1.

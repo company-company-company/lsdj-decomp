@@ -1,0 +1,14 @@
+[
+  {
+    "function": "CheckJkMarker",
+    "source": "tools/match/candidates/luna_bank1_second.c",
+    "offset": "0x4811",
+    "size": 55,
+    "symbols": {
+      "ReadSongByte": "0x14d1"
+    },
+    "driver": "native",
+    "flags": ["--nogcse"],
+    "fold_conditional_trampolines": true
+  }
+]

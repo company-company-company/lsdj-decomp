@@ -1,0 +1,19 @@
+// Forward the just-stored return byte from E instead of reloading a local.
+replace {
+lda hl,0(sp)
+ld (hl),e
+ld a,(hl) ; 2
+} by {
+lda hl,0(sp)
+ld (hl),e
+ld a,e
+}
+
+replace {
+ld c,a
+ld a,c
+push af
+} by {
+ld c,a
+push af
+}

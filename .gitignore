@@ -1,0 +1,17 @@
+# ⚠️ THE ROM IS NEVER COMMITTED.
+# Johan Kotlinski consented to this decompilation; that is not consent to
+# redistribute LSDj. Supply your own copy as baserom.gb -- every decomp works
+# this way, and it is the line between "source that explains the program" and
+# "a copy of the program".
+baserom.gb
+*.gb
+*.sav
+build/
+toolchain/
+src/main.asm
+src/bank*.asm
+src/ramsections.asm
+baserom.sym
+baserom.map
+__pycache__/
+*.pyc

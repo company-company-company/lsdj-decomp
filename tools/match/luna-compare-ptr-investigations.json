@@ -1,0 +1,10 @@
+[
+  {
+    "function": "ComparePtrBytes",
+    "source": "tools/match/candidates/luna_compare_ptr_bytes.c",
+    "offset": "0xd8b",
+    "size": 49,
+    "driver": "native",
+    "flags": ["--nogcse"]
+  }
+]

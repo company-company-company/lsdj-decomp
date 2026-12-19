@@ -1,0 +1,19 @@
+[
+  {
+    "function": "FileCalcCompressedSize",
+    "source": "tools/match/candidates/luna_bank1c_seventh.c",
+    "offset": "0x7195f",
+    "size": 135,
+    "symbols": {"ReadSongByte": "0x14d1", "muluint": "0x38a0"},
+    "driver": "native",
+    "peephole": "tools/match/return_byte.peep",
+    "flags": ["--nogcse"],
+    "fold_conditional_trampolines": false,
+    "native_trials": [
+      {"variant": 1, "compiled_bytes": 154, "target_bytes": 135, "exact": false},
+      {"variant": 2, "compiled_bytes": 154, "target_bytes": 135, "exact": false},
+      {"variant": 3, "compiled_bytes": 155, "target_bytes": 135, "exact": false},
+      {"variant": 4, "compiled_bytes": 154, "target_bytes": 135, "exact": false}
+    ]
+  }
+]

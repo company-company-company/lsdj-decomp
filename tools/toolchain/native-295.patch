@@ -1,0 +1,234 @@
+diff --git a/sdcc/as/z80/aslex.c b/sdcc/as/z80/aslex.c
+index 3fadd78..bfc4f7b 100644
+--- a/sdcc/as/z80/aslex.c
++++ b/sdcc/as/z80/aslex.c
+@@ -401,7 +401,7 @@ getmap(d)
+  */
+ 
+ int
+-getline()
++as_getline()
+ {
+ register i;
+ 
+diff --git a/sdcc/as/z80/asm.h b/sdcc/as/z80/asm.h
+index 58db9fa..4592e67 100644
+--- a/sdcc/as/z80/asm.h
++++ b/sdcc/as/z80/asm.h
+@@ -521,7 +521,7 @@ extern	VOID		usage();
+ extern	char		endline();
+ extern	char		get();
+ extern	VOID		getid();
+-extern	int		getline();
++extern	int		as_getline();
+ extern	int		getmap();
+ extern	char		getnb();
+ extern	VOID		getst();
+@@ -596,4 +596,3 @@ extern	struct	mne	mne[];
+ 
+ extern	VOID		machin();
+ extern	VOID		minit();
+-
+diff --git a/sdcc/as/z80/asmain.c b/sdcc/as/z80/asmain.c
+index 6e1aec7..49bb056 100644
+--- a/sdcc/as/z80/asmain.c
++++ b/sdcc/as/z80/asmain.c
+@@ -295,7 +295,7 @@ main(int argc, char **argv)
+ 		dot.s_area = &dca;
+ 		symp = &dot;
+ 		minit();
+-		while (getline()) {
++		while (as_getline()) {
+ 			cp = cb;
+ 			cpt = cbt;
+ 			ep = eb;
+diff --git a/sdcc/src/SDCC.lex b/sdcc/src/SDCC.lex
+index ab71ece..9edbded 100644
+--- a/sdcc/src/SDCC.lex
++++ b/sdcc/src/SDCC.lex
+@@ -1,3 +1,6 @@
++%option noyylineno
++%option nounistd
++
+ /*-----------------------------------------------------------------------
+   SDCC.lex - lexical analyser for use with sdcc ( a freeware compiler for
+   8/16 bit microcontrollers)
+@@ -41,13 +44,13 @@ char *currFname;
+ extern int lineno			;
+ extern char *filename ;
+ extern char *fullSrcFileName ;
+-int   yylineno = 1               ;
++/* flex supplies yylineno when line tracking is enabled. */
+ void count()                     ;
+ void comment();
+ int process_pragma(char *);
+ #undef yywrap
+ 
+-int yywrap YY_PROTO((void))
++int yywrap(void)
+ {
+    return(1);
+ }
+diff --git a/sdcc/src/SDCCglobl.h b/sdcc/src/SDCCglobl.h
+index 000722f..506a2fb 100644
+--- a/sdcc/src/SDCCglobl.h
++++ b/sdcc/src/SDCCglobl.h
+@@ -18,7 +18,7 @@
+ 
+ #ifdef _NO_GC
+ 
+-#define GC_malloc malloc
++#define GC_malloc(sz) calloc(1, (sz))
+ #define GC_free free
+ #define GC_realloc realloc
+ #define GC_malloc_atomic malloc
+diff --git a/sdcc/src/SDCCglue.c b/sdcc/src/SDCCglue.c
+index 6b76e1d..68fc163 100644
+--- a/sdcc/src/SDCCglue.c
++++ b/sdcc/src/SDCCglue.c
+@@ -730,9 +730,11 @@ void emitStaticSeg(memmap * map, FILE *out)
+     for (sym = setFirstItem (map->syms); sym;
+ 	 sym = setNextItem (map->syms)) {
+ 	
+-	/* if it is "extern" then do nothing */
+-	if (IS_EXTERN (sym->etype))
++	/* if it is "extern" then add it into the extern list */
++	if (IS_EXTERN (sym->etype)) {
++	    addSetHead (&externs, sym);
+ 	    continue;
++	}
+ 	
+ 	/* if it is not static add it to the public
+ 	   table */
+diff --git a/sdcc/src/SDCChasht.h b/sdcc/src/SDCChasht.h
+index 2d85363..fb67029 100644
+--- a/sdcc/src/SDCChasht.h
++++ b/sdcc/src/SDCChasht.h
+@@ -29,7 +29,7 @@
+ #ifdef _NO_GC
+ 
+ #include <stdlib.h>
+-#define GC_malloc malloc
++#define GC_malloc(sz) calloc(1, (sz))
+ #define GC_free free
+ #define GC_realloc realloc
+ #define GC_malloc_atomic malloc
+diff --git a/sdcc/src/SDCCset.h b/sdcc/src/SDCCset.h
+index f236b57..0e9a77e 100644
+--- a/sdcc/src/SDCCset.h
++++ b/sdcc/src/SDCCset.h
+@@ -27,7 +27,7 @@
+ #include <stdarg.h>
+ #ifdef _NO_GC
+ 
+-#define GC_malloc malloc
++#define GC_malloc(sz) calloc(1, (sz))
+ #define GC_free free
+ #define GC_realloc realloc
+ 
+diff --git a/sdcc/src/SDCCval.c b/sdcc/src/SDCCval.c
+index 69e9a53..6244ca0 100644
+--- a/sdcc/src/SDCCval.c
++++ b/sdcc/src/SDCCval.c
+@@ -269,6 +269,9 @@ value *constVal   (char *s)
+     
+     /* create the scan string */
+     scanFmt[scI++] = '%' ;
++    /* sval is unsigned long on the host; match that destination type. */
++    if (hex || octal)
++	scanFmt[scI++] = 'l' ;
+     
+     if (octal)
+ 	scanFmt[scI++] = 'o' ;
+@@ -1085,6 +1088,13 @@ value *valLogicAndOr (value  *lval, value *rval, int op)
+ value *valCastLiteral (link *dtype, double fval)
+ {
+     value *val ;
++    unsigned long targetUnsigned32;
++
++    /* Target unsigned arithmetic is 32-bit even when the host long is 64-bit.
++       Convert through signed 64-bit so in-range negatives wrap as on Windows. */
++    targetUnsigned32 = (unsigned long) fval;
++    if (fval >= -2147483648.0 && fval <= 4294967295.0)
++	targetUnsigned32 = (unsigned long)(unsigned int)(long long) fval;
+ 
+     if (!dtype)
+ 	return NULL ;
+@@ -1095,7 +1105,7 @@ value *valCastLiteral (link *dtype, double fval)
+     /* if it is not a specifier then we can assume that */
+     /* it will be an unsigned long                      */
+     if (!IS_SPEC(val->type)) {
+-	SPEC_CVAL(val->etype).v_ulong = (unsigned long) fval;
++	SPEC_CVAL(val->etype).v_ulong = targetUnsigned32;
+ 	return val;
+     }
+ 
+@@ -1104,13 +1114,13 @@ value *valCastLiteral (link *dtype, double fval)
+     else {
+ 	if (SPEC_LONG(val->etype)) {
+ 	    if (SPEC_USIGN(val->etype))
+-		SPEC_CVAL(val->etype).v_ulong = (unsigned long) fval;
++		SPEC_CVAL(val->etype).v_ulong = targetUnsigned32;
+ 	    else
+ 		SPEC_CVAL(val->etype).v_long  = (long) fval;
+ 	}
+ 	else {
+ 	    if (SPEC_USIGN(val->etype))
+-		SPEC_CVAL(val->etype).v_uint = (unsigned int) fval;
++		SPEC_CVAL(val->etype).v_uint = (unsigned int) targetUnsigned32;
+ 	    else
+ 		SPEC_CVAL(val->etype).v_int  = (int) fval;   
+ 	}
+diff --git a/sdcc/support/cpp/cpplib.c b/sdcc/support/cpp/cpplib.c
+index 0b3a28a..ab9aaa2 100644
+--- a/sdcc/support/cpp/cpplib.c
++++ b/sdcc/support/cpp/cpplib.c
+@@ -39,7 +39,7 @@ Foundation, 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+    for the sake of machines with limited C compilers.  */
+ #ifndef EMACS
+ #include "config.h"
+-#include <malloc.h>
++#include <stdlib.h>
+ #include <string.h>
+ #endif /* not EMACS */
+ #define GCC_INCLUDE_DIR "/usr/local/lib/gcc-lib/i386-unknown-freebsd_1.0/2.5.8/include"
+diff --git a/sdcc/support/cpp/i386/i386.h b/sdcc/support/cpp/i386/i386.h
+index 1e44218..ba473ca 100644
+--- a/sdcc/support/cpp/i386/i386.h
++++ b/sdcc/support/cpp/i386/i386.h
+@@ -525,19 +525,22 @@ extern int target_flags;
+    opcode needs reg %ebx.  But some systems pass args to the OS in ebx,
+    and the "b" register constraint is useful in asms for syscalls.  */
+ 
+-//enum reg_class
+-//{
+-// NO_REGS,
+-//  AREG, DREG, CREG, BREG,
+-//  AD_REGS,			/* %eax/%edx for DImode */
+-//  Q_REGS,			/* %eax %ebx %ecx %edx */
+-//  SIREG, DIREG,
+-//  INDEX_REGS,			/* %eax %ebx %ecx %edx %esi %edi %ebp */
+-//  GENERAL_REGS,			/* %eax %ebx %ecx %edx %esi %edi %ebp %esp */
+-//  FP_TOP_REG, FP_SECOND_REG,	/* %st(0) %st(1) */
+-//  FLOAT_REGS,
+-//  ALL_REGS, LIM_REG_CLASSES
+-//};
++#ifndef SDCC_NATIVE_REG_CLASS_DEFINED
++#define SDCC_NATIVE_REG_CLASS_DEFINED
++enum reg_class
++{
++ NO_REGS,
++  AREG, DREG, CREG, BREG,
++  AD_REGS,			/* %eax/%edx for DImode */
++  Q_REGS,			/* %eax %ebx %ecx %edx */
++  SIREG, DIREG,
++  INDEX_REGS,			/* %eax %ebx %ecx %edx %esi %edi %ebp */
++  GENERAL_REGS,			/* %eax %ebx %ecx %edx %esi %edi %ebp %esp */
++  FP_TOP_REG, FP_SECOND_REG,	/* %st(0) %st(1) */
++  FLOAT_REGS,
++  ALL_REGS, LIM_REG_CLASSES
++};
++#endif
+ 
+ #define N_REG_CLASSES (int) LIM_REG_CLASSES
+ 

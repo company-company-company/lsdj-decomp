@@ -1,0 +1,17 @@
+[
+  {
+    "function": "LoadPhraseRow",
+    "source": "tools/match/candidates/luna_bank4_nineteenth.c",
+    "offset": "0x10c14",
+    "size": 133,
+    "symbols": {
+      "wPhrase": "0xc414",
+      "wSongReadBuf": "0xc46d",
+      "wUsedTableMap": "0xc47d",
+      "ReadSongBytes": "0x1500"
+    },
+    "driver": "native",
+    "flags": [],
+    "fold_conditional_trampolines": true
+  }
+]

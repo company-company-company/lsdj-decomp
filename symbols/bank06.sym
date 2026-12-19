@@ -1,0 +1,656 @@
+; Bank $06 -- Chain / Wave / Word screens
+; Chain editor: chains[wChain] = phrase# + transpose per step (16); chain_phrases
+; at SRAM bank1 $A080, chain_transposes at $A880.
+5677 GetChainTranspose  ; read chain_transposes[chain][step] (song $2880 / SRAM bank1 $A880)
+
+; --- UI strings + note-name table (db "..."; referenced by draw/clipboard code) ---
+76E4 NoteNames          ; chromatic note-name display table "---C 2C#2..." (C-2..B, all octaves)
+42FB TxtWord            ; "WORD " (word/speech screen)
+5383 TxtCancelSelect    ; "CANCEL SELECT"
+5467 TxtCopy            ; "COPY"
+54F4 TxtPaste           ; "PASTE"
+5899 TxtClonedPhrase    ; "CLONED PHRASE"
+6D40 TxtCancelSelect2   ; "CANCEL SELECT" (second instance)
+6F03 TxtCut             ; "CUT "
+7000 TxtPaste2          ; "PASTE" (second instance)
+7455 TxtWait            ; "WAIT" (sync status)
+749E TxtSync            ; "SYNC" (sync status)
+7510 TxtSync2           ; "SYNC" (second instance)
+5908 SetChainPhrase     ; write chain_phrases[chain][step] (song $2080 / SRAM bank1 $A080)
+58FB LoadChainRow        ; load chain_phrases+chain_transposes[wChain][16] -> buffers $C46D/$C47D
+5626 WriteChainTranspose ; write chain_transposes[wChain][step]
+569C ReadChainTranspose  ; read chain_transposes[wChain][step]
+5947 DrawChainScreen     ; screen idx 3: draws chain phrases + transposes
+4A0A AccessWaveFrame     ; compute/access a wave_frames cell (SRAM bank3 $A000; 32 nibbles/frame)
+4F18 DrawWaveScreen      ; screen idx 8: draws the waveform; edits wave_frames (bank3 $A000) directly
+405D AccessWord          ; words[word][32] cell at SRAM bank0 $B890 (42 words; allophone+length pairs)
+41A2 DrawWordScreen      ; screen idx 12: draws speech words; edits words ($B890) + word_names ($BDD0)
+5A62 ChainScreenUpdate  ; per-frame visual update (screen idx 3)
+5511 ChainLoadCursorPhrase      ; read the phrase at (wChain, wChainRow) via FarCallArg2; $ff -> empty path
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+4000 ChainScaleValue            ; scale/clamp a display value (mask $0f, $374c) with +$19/+$05 offset
+4026 DrawSampleNameCell         ; draw a kit sample-name cell (ChainScaleValue + ReadKitSampleName -> wSampleNoteString)
+40B3 WriteWordCell              ; write to the speech-word data under the word cursor (wWordEditRow/Col, $b890 region)
+410E ChainDrawWaveCell          ; draw cell at cursor $c937/$c938 via ROM tables $4022/$4024
+414F ChainDrawWaveCellHw        ; like ChainDrawWaveCell but palette per hGameboyType
+4279 DrawSampleNameFull         ; sample name + extras draw (unreferenced variant of DrawSampleNameCell)
+4306 DrawWaveCellPair           ; draw a wave cell in both variants (ChainDrawWaveCell + Hw) for the row
+48AB ChainCalcSampleAddr        ; compute a sample address (arg<<5 + base) for LoadKitSampleInfo
+4901 ChainCalcParamAddr         ; pick SRAM base $bfc4/$bfc5 by bit3 of arg (= SynthCalcParamAddr)
+493F CopySynthParam             ; copy one synth parameter byte (ChainCalcParamAddr src->dst)
+4992 ChainReadPhraseNote   ; read phrase_notes[arg<$20] from SRAM (chain screen)
+4AB0 ChainScanCmd               ; scan 4 entries for command $0b with nonzero operand
+4B16 ChainSetCursorSprite       ; compute cursor sprite X/Y from $c42b/$c93b ($c413==4)
+4B40 ChainWriteCursorPair       ; store $c42b through two arg pointers
+4BA7 ChainDrawWaveform          ; draw wave samples from $400c.. (<-DrawWaveScreen)
+4C55 LoadKitSampleInfo          ; resolve the kit sample pair for the cursor note (ChainCalcSampleAddr; clears $c93d..+8)
+4EAC ChainDrawCursorByte        ; draw $c42b>>1 via LoadKitSampleInfo
+4EBD ChainWriteWaveA            ; write wave data via ChainWriteCursorPair
+4F02 ChainDrawRow16             ; draw 16 bytes via LoadKitSampleInfo
+4F42 ChainWriteWaveB            ; write wave data via ChainWriteCursorPair (variant)
+4FA9 ChainWriteWaveC            ; write wave data via ChainWriteCursorPair (variant)
+4FFB ChainWriteWaveD            ; write wave data via ChainWriteCursorPair (variant)
+504E DrawWaveCursor             ; draw the wave-screen cursor nibbles (AccessWaveFrame + ChainDrawCursorByte x2)
+5398 CopyWaveSelection          ; wave-screen COPY: selection -> clipboard (clipType 8), shows "COPY"
+546C ChainReadCursorInput       ; read input ($07da) -> cursor $c93b
+54FA GetCursorChain             ; read the chain number under the song cursor (ReadSeqByte(wSongRow,wSongCol))
+5563 ChainScreenEnter           ; enter the chain screen for the cursor chain (LIVE-mode aware, clears message)
+5655 ChainReadChainCell         ; bounds-checked chain[arg<$80][row<$10] read
+56AA ChainReadTrans        ; read chain_transposes[chain<$80] from SRAM (bounds-checked)
+56F0 ClonePhraseAtCursor        ; chain screen deep-clone: new phrase + copy rows, "CLONED PHRASE"
+5804 CopyPhraseNotes            ; copy 16 phrase-note bytes src->dst phrase (clone helper)
+5836 CopyPhraseFx               ; copy 16 phrase-fx bytes src->dst phrase
+5868 CopyPhraseInstrs           ; copy 16 phrase-instrument bytes src->dst phrase
+58A7 ChainDrawCellLo            ; draw cell at cursor $c419/$c41a
+5ABE ChainDrawCellHw            ; draw cell at $c41a (palette per hGameboyType)
+5B00 ChainOpenPhrase            ; open the phrase under the chain cursor (RestoreSelectionState, load phrase)
+6D55 PasteChainSelection        ; write clipboard cells into the chain grid (clipType 3)
+6F0D ChainNormalizeSelection    ; normalize the chain-screen selection rect (wSel*)
+7006 ChainHandleInput           ; main chain-screen input handler ($c411==3, $c419/$c40d); large
+71ED DrawKitSampleNames         ; draw the playing kit sample names (wKit1Bank/wKit2Bank) at the tilemap position
+73C0 DrawStringAtCursor         ; set wVramCursor + DrawString (9-use draw helper)
+73DC ChainSyncStatusFlag        ; read $cb69, return status flag
+740C ChainDrawSyncStatus        ; draw sync status string from $cb6c/$cb6b (DrawStringAtCursor)
+7469 ChainDrawLeadStatus        ; draw LEAD/sync status via ChainSyncStatusFlag (DrawStringAtCursor)
+7508 ChainDrawStatusWord        ; draw a status word (SYNC/LEAD) via DrawStringAtCursor
+7524 DrawTileHexCell            ; draw two indexed tiles + a hex byte
+75BA DrawChainCell              ; draw one chain-row cell: "---" empty or phrase hex (+bookmark tile via $ff88)
+784C ChainShiftSamples          ; sla each of N bytes from de (scope/visualization helper)
+786F ChainDrawScopePoint        ; plot oscilloscope point (ChainShiftSamples + $cba. buffer)
+78B8 ChainUpdateScope           ; update scope from $cba2/$cba3/$cba4
+; --- functions called from bank 0 (this bank paged in) ---
+74AD DrawSyncStatus             ; draw the sync/lead status by wSyncMode (1/3/6/7 cases)
+72C4 DrawShadowDigit            ; draw a digit cell with the shadow palettes
+5BD0 ChainScreenEdit            ; chain-screen edit dispatcher (wButtons; wChain asserted)
+507F WaveScreenInput            ; wave-screen input dispatch (wButtons)
+431D DrawSelectDigit    ; draw select-palette digit (wSelectDigitPal)
+5391 TxtSelect         ; "SELECT" (pairs with TxtCancelSelect)
+6D4E TxtSelect2        ; "SELECT" (second instance; pairs with TxtCancelSelect2)
+4024 Unused4024                 ; unreached pair $03,$02 between ChainScaleValue and DrawSampleNameCell
+550F Unused550F                 ; unreached pair $02,$05 before ChainLoadCursorPhrase
+5A5E TxtDashes2                 ; " --" (blank transpose display)
+745A TxtLead                    ; "LEAD"
+745F TxtSync3                   ; "SYNC" (third instance)
+7464 TxtBlank4a                 ; "    "
+74A3 TxtWait2                   ; "WAIT" (second instance)
+74A8 TxtBlank4b                 ; "    "
+7515 TxtBlank4c                 ; "    "
+751A TxtLead2                   ; "LEAD" (second instance)
+751F TxtBlank4d                 ; "    "
+4022 Unused4022                 ; unreached bytes $02,$06 after the ret at $4021
+
+; --- structural local names (loop heads / common exits) ---
+406A .loop                ; loop head in AccessWord
+40C0 .loop                ; loop head in WriteWordCell
+41EC .loop                ; loop head in DrawWordScreen
+423A .loop2               ; loop head in DrawWordScreen
+431C .done                ; common exit of DrawWaveCellPair
+48A7 .done                ; common exit of DrawSelectDigit
+48BA .loop                ; loop head in ChainCalcSampleAddr
+4974 .loop                ; loop head in CopySynthParam
+49B2 .loop                ; loop head in ChainReadPhraseNote
+4A22 .loop                ; loop head in AccessWaveFrame
+4AB7 .loop                ; loop head in ChainScanCmd
+4AE8 .loop2               ; loop head in ChainScanCmd
+4B12 .done                ; common exit of ChainScanCmd
+4BB1 .loop                ; loop head in ChainDrawWaveform
+4C04 .loop2               ; loop head in ChainDrawWaveform
+4DF8 .loop                ; loop head in LoadKitSampleInfo
+4EE2 .loop                ; loop head in ChainWriteWaveA
+4EFE .done                ; common exit of ChainWriteWaveA
+4F05 .loop                ; loop head in ChainDrawRow16
+4F16 .done                ; common exit of ChainDrawRow16
+4F60 .loop                ; loop head in ChainWriteWaveB
+4FC7 .loop                ; loop head in ChainWriteWaveC
+5019 .loop                ; loop head in ChainWriteWaveD
+5381 .done                ; common exit of WaveScreenInput
+53D3 .loop                ; loop head in CopyWaveSelection
+5495 .loop                ; loop head in ChainReadCursorInput
+551B .loop                ; loop head in ChainLoadCursorPhrase
+555F .done                ; common exit of ChainLoadCursorPhrase
+55D4 .loop                ; loop head in ChainScreenEnter
+5622 .done                ; common exit of ChainScreenEnter
+56C1 .loop                ; loop head in ChainReadTrans
+5701 .loop                ; loop head in ClonePhraseAtCursor
+571A .loop2               ; loop head in ClonePhraseAtCursor
+5895 .done                ; common exit of CopyPhraseInstrs
+5995 .loop                ; loop head in DrawChainScreen
+59DB .loop2               ; loop head in DrawChainScreen
+5ABC .done                ; common exit of ChainScreenUpdate
+5BCC .done                ; common exit of ChainOpenPhrase
+5F76 .loop                ; loop head in ChainScreenEdit
+5F84 .loop2               ; loop head in ChainScreenEdit
+6168 .loop3               ; loop head in ChainScreenEdit
+6176 .loop4               ; loop head in ChainScreenEdit
+63B2 .loop5               ; loop head in ChainScreenEdit
+63C0 .loop6               ; loop head in ChainScreenEdit
+659C .loop7               ; loop head in ChainScreenEdit
+65AA .loop8               ; loop head in ChainScreenEdit
+676D .loop9               ; loop head in ChainScreenEdit
+67B1 .loop10              ; loop head in ChainScreenEdit
+6D3C .done                ; common exit of ChainScreenEdit
+6DA2 .loop                ; loop head in PasteChainSelection
+6DD0 .loop2               ; loop head in PasteChainSelection
+6EFF .done                ; common exit of PasteChainSelection
+6F17 .loop                ; loop head in ChainNormalizeSelection
+6F29 .loop2               ; loop head in ChainNormalizeSelection
+6FFC .done                ; common exit of ChainNormalizeSelection
+7092 .loop                ; loop head in ChainHandleInput
+70D7 .loop2               ; loop head in ChainHandleInput
+7174 .loop3               ; loop head in ChainHandleInput
+7190 .loop4               ; loop head in ChainHandleInput
+71E9 .done                ; common exit of ChainHandleInput
+72C0 .done                ; common exit of DrawKitSampleNames
+72D7 .loop                ; loop head in DrawShadowDigit
+7453 .done                ; common exit of ChainDrawSyncStatus
+749C .done                ; common exit of ChainDrawLeadStatus
+750E .done                ; common exit of ChainDrawStatusWord
+75A2 .done                ; common exit of DrawTileHexCell
+76E0 .done                ; common exit of DrawChainCell
+
+; --- structural local names (loop heads / common exits) ---
+43B6 .up                  ; wButtons == case in DrawSelectDigit
+43CD .down                ; wButtons == case in DrawSelectDigit
+43D5 .left                ; wButtons == case in DrawSelectDigit
+43E5 .right               ; wButtons == case in DrawSelectDigit
+43F5 .aB                  ; wButtons == case in DrawSelectDigit
+449C .selA                ; wButtons == case in DrawSelectDigit
+44E5 .a                   ; wButtons == case in DrawSelectDigit
+45ED .aRight              ; wButtons == case in DrawSelectDigit
+4666 .aLeft               ; wButtons == case in DrawSelectDigit
+46DF .aUp                 ; wButtons == case in DrawSelectDigit
+4736 .aDown               ; wButtons == case in DrawSelectDigit
+478D .bLeft               ; wButtons == case in DrawSelectDigit
+479E .bRight              ; wButtons == case in DrawSelectDigit
+47B7 .bDown               ; wButtons == case in DrawSelectDigit
+47CF .bUp                 ; wButtons == case in DrawSelectDigit
+47E5 .selLeft             ; wButtons == case in DrawSelectDigit
+480D .selUp               ; wButtons == case in DrawSelectDigit
+4835 .selDown             ; wButtons == case in DrawSelectDigit
+485D .selStart            ; wButtons == case in DrawSelectDigit
+487D .start               ; wButtons == case in DrawSelectDigit
+50EB .selRightLeft        ; wButtons == case in WaveScreenInput
+511A .right               ; wButtons == case in WaveScreenInput
+513C .left                ; wButtons == case in WaveScreenInput
+515D .up                  ; wButtons == case in WaveScreenInput
+516B .down                ; wButtons == case in WaveScreenInput
+5179 .aLeft               ; wButtons == case in WaveScreenInput
+5196 .aRight              ; wButtons == case in WaveScreenInput
+51B3 .aUp                 ; wButtons == case in WaveScreenInput
+51BB .bRight              ; wButtons == case in WaveScreenInput
+51CF .bLeft               ; wButtons == case in WaveScreenInput
+51E3 .bUp                 ; wButtons == case in WaveScreenInput
+51FA .bDown               ; wButtons == case in WaveScreenInput
+5211 .selStart            ; wButtons == case in WaveScreenInput
+5231 .start               ; wButtons == case in WaveScreenInput
+5259 .selLeft             ; wButtons == case in WaveScreenInput
+529B .selDown             ; wButtons == case in WaveScreenInput
+52C8 .selB                ; wButtons == case in WaveScreenInput
+5323 .b                   ; wButtons == case in WaveScreenInput
+5349 .selA                ; wButtons == case in WaveScreenInput
+5737 .notChain            ; wButtons == case in ClonePhraseAtCursor
+5BEC .notA                ; wButtons == case in ChainScreenEdit
+5C68 .notSelRightLeft     ; wButtons == case in ChainScreenEdit
+5E0A .notRight            ; wButtons == case in ChainScreenEdit
+5E2D .notRight2           ; wButtons == case in ChainScreenEdit
+5E66 .notLeft             ; wButtons == case in ChainScreenEdit
+5EA2 .notUp               ; wButtons == case in ChainScreenEdit
+5EB9 .notRightLeftUpDown  ; wButtons == case in ChainScreenEdit
+5EDF .notDown             ; wButtons == case in ChainScreenEdit
+60D1 .notARight           ; wButtons == case in ChainScreenEdit
+631B .notAUp              ; wButtons == case in ChainScreenEdit
+6505 .notALeft            ; wButtons == case in ChainScreenEdit
+674E .notADown            ; wButtons == case in ChainScreenEdit
+6792 .notBRight           ; wButtons == case in ChainScreenEdit
+67D6 .notBLeft            ; wButtons == case in ChainScreenEdit
+6840 .notBUp              ; wButtons == case in ChainScreenEdit
+686C .notSelStartABRightLeftUpDown ; wButtons == case in ChainScreenEdit
+68AF .notBDown            ; wButtons == case in ChainScreenEdit
+69B1 .notAB               ; wButtons == case in ChainScreenEdit
+69C8 .notRight3           ; wButtons == case in ChainScreenEdit
+6A31 .notSelA             ; wButtons == case in ChainScreenEdit
+6A49 .notSelAB            ; wButtons == case in ChainScreenEdit
+6A72 .notSelStart         ; wButtons == case in ChainScreenEdit
+6B09 .notStart            ; wButtons == case in ChainScreenEdit
+6B5B .notSelRight         ; wButtons == case in ChainScreenEdit
+6B91 .notSelLeft          ; wButtons == case in ChainScreenEdit
+6BCA .notSelUp            ; wButtons == case in ChainScreenEdit
+6C00 .notSelDown          ; wButtons == case in ChainScreenEdit
+6C2B .notB                ; wButtons == case in ChainScreenEdit
+6D3A .notSelB             ; wButtons == case in ChainScreenEdit
+
+
+
+
+; --- first-action / assert local names ---
+421F .drawTempoField
+42C4 .loadShadowDigitPal
+42F4 .chainDrawWaveCellHw
+4312 .chainDrawWaveCell
+4402 .loadWordEditCol
+441E .ok
+44AA .loadWordEditColb
+44F2 .loadWordEditColc
+45AC .accessWord
+47C7 .drawWordScreen
+47DD .drawWordScreenb
+4939 .ok
+49A0 .ok
+4A18 .ok
+4C4E .chainSetCursorSprite
+4CF3 .checkGameboyType
+4D26 .checkGameboyTypeb
+4D6C .checkGameboyTypec
+4DC1 .checkGameboyTyped
+4E4C .loadSelectDigitPal
+4FA2 .chainWriteWaveA
+4FF4 .chainWriteWaveA
+5047 .chainWriteWaveA
+512B .incWaveCursor
+514C .decWaveCursor
+5266 .checkSynth
+52D5 .setSelectHeld
+531B .chainSetCursorSprite
+5331 .checkAPressEnabled
+533E .copyWaveSelection
+5357 .checkClipboardType
+5365 .checkSelectHeld
+5372 .setSelectHeldb
+53A7 .ok
+557F .ok
+55C0 .loadSongRow
+55FA .loadChain
+5663 .ok
+566E .okb
+56B8 .ok
+5742 .ok
+574D .okb
+58B9 .ok
+5956 .ok
+59B1 .drawStringTile20
+59D1 .setVramCursor
+5A11 .okb
+5A20 .loadChainRow
+5AD0 .loadChainRow
+5BDF .ok
+5BF7 .checkCursorMode
+5C54 .drawChainScreen
+5C89 .loadSelectDigitPal
+5CCA .incDrawStep
+5DF3 .checkButtons
+5E14 .incChainCol
+5E25 .chainDrawCellHw
+5E4D .decChainCol
+5E5E .chainDrawCellHwb
+5E86 .decChainRow
+5E9A .chainDrawCellHwc
+5EC3 .incChainRow
+5ED7 .chainDrawCellHwd
+6814 .decSongRow
+6838 .drawChainScreenb
+687D .loadSongRow
+6887 .getCursorChain
+68A7 .drawChainScreenc
+68C5 .setAPressEnabled
+69A9 .drawChainScreend
+69D6 .checkSelectHeld
+6A1B .chainOpenPhrase
+6A23 .chainDrawCellLo
+6A9E .checkPlayMode
+6B1F .chainLoadCursorPhrase
+6BA7 .chainLoadCursorPhraseb
+6C9B .setSelTop
+6CDB .setSelLeft
+6CF2 .setSelectHeld
+6D64 .setCursorMode
+6D9B .loadSelLeft
+6FD4 .incChainRow
+6FE3 .loadSelBottom
+7032 .loadSelLeft
+7042 .clearSelTop
+7061 .loadSelTop
+7124 .checkGameboyType
+73AA .loadTempo
+73B5 .chainUpdateScope
+7421 .checkSyncRun
+7435 .chainSyncStatusFlag
+747F .checkPlayMode
+74C9 .chainDrawSyncStatus
+74CF .chainDrawLeadStatus
+74D5 .checkPlayMode
+74F3 .checkPlayModeb
+
+
+; --- full local naming (block signature) ---
+401F .cont
+406F .index
+40C5 .index
+415F .cont
+4161 .loadWordEditCol
+4219 .drawTempoField_2
+423F .index
+4250 .checkArg
+42BB .drawString
+42DB .readSongByte
+4301 .step
+43C8 .ret01
+45A2 .setWordEditCol
+45E8 .ret00
+4604 .drawHexByte
+4618 .checkArg
+4657 .writeWordCell
+467C .drawHexByte_2
+4690 .add16
+46D0 .writeWordCell_2
+46FE .drawHexByte_3
+4712 .add16_2
+471D .drawSampleNameCell
+4727 .writeWordCell_3
+4755 .drawHexByte_4
+4769 .add16_3
+4774 .drawSampleNameCell_2
+477E .writeWordCell_4
+4799 .ret01_2
+47B2 .ret01_3
+486A .farCall
+488D .ret01_4
+4892 .farCall_2
+48A5 .cont
+48C2 .step
+491C .cont
+4929 .checkArg
+4977 .step
+49B7 .step
+49F9 .shift
+4A01 .cont
+4A27 .copySynthParam
+4A83 .cont
+4A9D .writeSongByte
+4ACC .cont
+4AF8 .cont_2
+4B33 .chainScanCmd
+4B87 .loadWordEditCol
+4B91 .cont
+4BC6 .setOAMByte
+4C00 .cont
+4C14 .setOAMByte_2
+4CEB .cont
+4CED .checkGameboyType_2
+4D00 .cont_2
+4D02 .cont_3
+4D05 .cont_4
+4D08 .testBit0
+4D1E .cont_5
+4D20 .checkGameboyType_3
+4D33 .cont_6
+4D35 .cont_7
+4D38 .cont_8
+4D3C .writeVramByteSafe
+4D4E .testBit0_2
+4D64 .cont_9
+4D66 .checkGameboyType_4
+4D79 .cont_10
+4D7B .cont_11
+4D7E .cont_12
+4DB9 .cont_13
+4DBB .checkGameboyType_5
+4DCE .cont_14
+4DD0 .cont_15
+4DD3 .cont_16
+4DE3 .chainCalcSampleAddr
+4E18 .cont_17
+4E34 .testBit1
+4E58 .testBit3
+4E72 .cont_18
+4E83 .chainReadPhraseNote
+5115 .ret01
+5137 .ret01_2
+5158 .ret01_3
+5188 .drawWaveCursor
+5191 .ret01_4
+51A5 .drawWaveCursor_2
+51AE .ret01_5
+521E .farCall
+5241 .ret01_6
+5246 .farCall_2
+527B .farCall_3
+52A8 .farCall_4
+52F0 .farCall_5
+5311 .setWordEditCol
+537F .cont
+53DE .cont
+5416 .loadWordEditCol
+549F .getScreenScratchCell2
+54C3 .cont
+54C7 .loadWaveCursor
+54E1 .showMessage
+554D .ret00
+5559 .cont
+5616 .setSongCol
+567C .index
+56C6 .index
+5709 .step
+5722 .checkCurrentScreen
+57BB .checkArg
+57CE .readSongByte
+57E8 .cont
+581C .writeSongByte
+584E .writeSongByte
+5880 .writeSongByte
+58B6 .loadChainCol
+58C6 .cont
+58CA .setChainRow
+58F1 .drawTextField
+590D .index
+59BC .setVramCursor_2
+5A02 .loadChainRow_2
+5A0E .checkGameboyType
+5A1E .setChainRow
+5A71 .loadSongCol
+5AB3 .clearSpriteY
+5ACE .setChainRow
+5B3A .loadSongCol
+5BBE .farCall
+5BED .setDrawStep
+5C04 .cont
+5C05 .checkButtons_2
+5CF5 .loadChainRow
+5D1E .cont_2
+5D1F .setWordEditCol
+5D57 .cont_3
+5D6A .checkArg
+5DAE .ret01
+5DB3 .loadChainRow_2
+5E28 .ret01_2
+5E43 .chainDrawCellLo_2
+5E61 .ret01_3
+5E7C .chainDrawCellLo_3
+5E9D .ret01_4
+5EDA .ret01_5
+5F0E .cont_4
+5F14 .cont_5
+5FA0 .cont_6
+5FA1 .checkArg_2
+5FB4 .cont_7
+5FB5 .cont_8
+5FBF .cont_9
+5FF5 .cont_10
+5FF6 .cont_11
+6061 .cont_12
+60B8 .cont_13
+60C2 .cont_14
+60CC .ret01_6
+6100 .cont_15
+6106 .cont_16
+6192 .cont_17
+6193 .checkArg_3
+61A6 .cont_18
+61A7 .cont_19
+61B1 .cont_20
+61EA .cont_21
+61EB .setSongCol
+6209 .checkArg_4
+621F .cont_22
+622A .cont_23
+6286 .cont_24
+62C6 .cont_25
+62C7 .cont_26
+62D3 .cont_27
+62D5 .cont_28
+6302 .cont_29
+630C .cont_30
+6316 .ret01_7
+634A .cont_31
+6350 .cont_32
+63DC .cont_33
+63DD .checkArg_5
+63F0 .cont_34
+63F1 .cont_35
+63FB .cont_36
+6494 .cont_37
+64EC .cont_38
+64F6 .cont_39
+6500 .ret01_8
+6534 .cont_40
+653A .cont_41
+65C6 .cont_42
+65C7 .checkArg_6
+65DA .cont_43
+65DB .cont_44
+65E5 .cont_45
+663C .cont_46
+663D .setSongCol_2
+665B .checkArg_7
+6671 .cont_47
+667C .cont_48
+66BA .cont_49
+66F9 .cont_50
+66FA .cont_51
+6706 .cont_52
+6708 .cont_53
+6735 .cont_54
+673F .cont_55
+6749 .ret01_9
+6787 .cont_56
+678D .ret00
+67CB .cont_57
+67D1 .ret00_2
+680F .ret00_3
+693C .loadChainRow_3
+6993 .loadChainRow_4
+69E3 .setSelectHeld_2
+6A0F .pasteChainSelection
+6A1E .ret00_4
+6A5F .farCall
+6A8B .checkSelectPal
+6A99 .ret01_10
+6AF6 .farCall_2
+6B3B .farCall_3
+6B71 .farCall_4
+6BE0 .farCall_5
+6C1D .pasteChainSelection_2
+6C41 .checkClipboardType
+6CB2 .cont_58
+6D05 .farCall_6
+6DBD .cont
+6DBE .cont_2
+6DCC .cont_3
+6DCD .useSelBottom
+6E03 .cont_4
+6E77 .loadChain
+6EB4 .cont_5
+6EBE .cont_6
+6EC4 .farCall
+6EF1 .cont_7
+6EF6 .showMessage
+6F08 .cont
+6F46 .cont
+6F47 .checkArg
+6F5A .cont_2
+6F5B .cont_3
+6F65 .getScreenScratchCell2
+6FA7 .getScreenScratchCell2_2
+6FCA .incChainRow_2
+7015 .loadChainCol
+7071 .cont
+708E .cont_2
+708F .checkArg
+70AA .cont_3
+70AE .add16
+70E3 .cont_4
+70E6 .add16_2
+7135 .cont_5
+7139 .cont_6
+715F .cont_7
+7169 .cont_8
+716F .cont_9
+71AE .cont_10
+71B2 .cont_11
+71E3 .cont_12
+7221 .cont
+723D .loadOscBankB
+7250 .cont_2
+7260 .cont_3
+7270 .drawString
+727C .checkArg
+72A1 .setNoteTranspose
+72AB .add16
+7306 .cont
+730A .cont_2
+733D .index
+734E .index_2
+738B .cont_3
+7397 .cont_4
+739D .checkWordEditCol
+73F5 .cont
+73F6 .cont_2
+7404 .cont_3
+7408 .cont_4
+744A .drawStringAtCursor
+7493 .drawStringAtCursor
+74E5 .cont
+74EA .drawStringAtCursor
+7503 .cont_2
+7574 .cont
+75B1 .cont_2
+75B4 .cont_3
+75D0 .checkArg
+75F0 .cont
+7625 .drawString
+7631 .drawString_2
+763D .drawString_3
+7649 .drawString_4
+7655 .drawString_5
+7661 .drawString_6
+766D .add16
+76C3 .cont_2
+76CC .drawStringIndexed
+76D7 .drawString_7
+7890 .setKbdInstrument
+7830 NoteNameC5                 ; note-name entry "C 5" (referenced directly)
+7834 NoteNameF5                 ; note-name entry "F 5"
+7838 NoteNameC6                 ; note-name entry "C 6"
+783C NoteNameC7                 ; note-name entry "C 7"
+7844 NoteNameHi1                ; note-name entry (high range)
+7848 NoteNameHi2                ; note-name entry (high range)

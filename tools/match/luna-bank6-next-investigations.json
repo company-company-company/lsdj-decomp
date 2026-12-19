@@ -1,0 +1,4 @@
+[
+ {"function":"ChainDrawWaveform","source":"tools/match/candidates/luna_bank6_next_waveform.c","offset":"0x18ba7","size":174,"symbols":{"SetOAMByte":"0x3151"},"driver":"native","flags":["--nogcse"],"peephole":"tools/match/screen.peep","fold_conditional_trampolines":true},
+ {"function":"ChainWriteWaveB","source":"tools/match/candidates/luna_bank6_next_wave_b.c","offset":"0x18f42","size":103,"symbols":{"wWaveCursor":"0xc42b","ChainReadPhraseNote":"0x4992","AccessWaveFrame":"0x4a0a","ChainWriteCursorPair":"0x4b40","ChainWriteWaveA":"0x4ebd"},"driver":"native","flags":["--nogcse"],"peephole":"tools/match/screen.peep","fold_conditional_trampolines":true}
+]

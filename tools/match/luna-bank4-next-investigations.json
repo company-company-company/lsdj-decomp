@@ -1,0 +1,14 @@
+[
+  {
+    "function": "PhraseModeTile",
+    "source": "tools/match/candidates/luna_bank4_next.c",
+    "offset": "0x1005d",
+    "size": 20,
+    "symbols": {
+      "wSongCol": "0xc41d"
+    },
+    "driver": "native",
+    "flags": [],
+    "fold_conditional_trampolines": true
+  }
+]

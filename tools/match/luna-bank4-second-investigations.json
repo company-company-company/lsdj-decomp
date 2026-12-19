@@ -1,0 +1,17 @@
+[
+  {
+    "function": "PhraseReadCmdValCursor",
+    "source": "tools/match/candidates/luna_bank4_second.c",
+    "offset": "0x10071",
+    "size": 22,
+    "symbols": {
+      "wPhrase": "0xc414",
+      "wPhraseRow": "0xc416",
+      "PhraseReadCmdVal": "0x4918"
+    },
+    "driver": "native",
+    "flags": [],
+    "fold_conditional_trampolines": true,
+    "peephole": "tools/match/return_byte.peep"
+  }
+]

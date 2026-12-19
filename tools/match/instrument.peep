@@ -1,0 +1,19 @@
+// Stack cleanup preserves C and E, so copying E back from its unchanged
+// saved copy is redundant. The copy into C remains as in the original ROM.
+replace {
+ld c,e
+lda sp,1(sp)
+ld e,c
+} by {
+ld c,e
+lda sp,1(sp)
+}
+
+replace {
+ld c,a
+ld a,c
+push af
+} by {
+ld c,a
+push af
+}

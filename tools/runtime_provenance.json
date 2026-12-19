@@ -1,0 +1,60 @@
+{
+  "upstream": {
+    "repository": "https://github.com/rbong/gbdk",
+    "commit": "5c1d4a6b81ddbf2c24cad7d8505720f1289747c2"
+  },
+  "ranges": [
+    {
+      "name": "display_off",
+      "start": "0x348d",
+      "end": "0x34a4",
+      "rom_sha256": "2520ff7877e1b8556d4af963e390c48829f6a2706ec9443f5d1a0c2b285cef64",
+      "source": "libc/gb/crt0.s",
+      "source_sha256": "8183ff683193f63728ae303dceb6605b0a91809143d711e240cc80a706d0306c"
+    },
+    {
+      "name": "division wrappers and signed cores",
+      "start": "0x3707",
+      "end": "0x37b6",
+      "rom_sha256": "b45507bb5b98359b64925d3912bc3e4f601b1e880f4ba87ffd856f9bb24566f3",
+      "source": "libc/asm/gbz80/div.s",
+      "source_sha256": "41b69705729a9e88fa5e35d7045a010ea73386be42e31b68b560c30cb4b63767"
+    },
+    {
+      "name": "strcpy memcpy strcmp",
+      "start": "0x3823",
+      "end": "0x3879",
+      "rom_sha256": "5ad69c7da3441d94bf41f5527292d8adf1d9c18ccb5ecc6f42752136e398daf4",
+      "source": "libc/asm/gbz80/asm_string.s",
+      "source_sha256": "30cdf79d242ce529032c2e025acd0606967367f39b8751711ec7f1a42d2361e7"
+    },
+    {
+      "name": "multiply runtime",
+      "start": "0x3894",
+      "end": "0x38ca",
+      "rom_sha256": "445dfd9597fb1b4cadf96035086ca9b67dc0927160a9f4fa506cb30f805d4386",
+      "source": "libc/asm/gbz80/mul.s",
+      "source_sha256": "e0d2b57d2c777f3e22a88bf9076dba064ca597ff42c3df329c417a1978433d9d"
+    },
+    {
+      "name": "set_bkg_palette",
+      "start": "0x38ca",
+      "end": "0x38f5",
+      "rom_sha256": "ef3e1211e2d72cf78e219f03d08876452cbf3baf2b742769b4fb74318eb8ba7a",
+      "source": "libc/gb/cgb.s",
+      "source_sha256": "7dfee061077f77b3a3b21dabbd17edee421e9731f6d48dc607267a45d5648789"
+    },
+    {
+      "name": "delay runtime",
+      "start": "0x393b",
+      "end": "0x397e",
+      "rom_sha256": "6b4447511d0c2508f36c016a151efc3ce1e6621ef44af998c0959a64543803da",
+      "source": "libc/gb/delay.s",
+      "source_sha256": "1af33144a95be361a357124b85b568dece09d945a6add6712852db6d8836aec5"
+    }
+  ],
+  "known_modified": [
+    "DivModU16 and DivStep: LSDj factors and unrolls the 16 division steps",
+    "joypad: LSDj fuses the upstream internal reader and public wrapper"
+  ]
+}

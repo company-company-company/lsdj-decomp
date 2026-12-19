@@ -1,0 +1,26 @@
+// B has just received A; comparing A requires no reload.
+replace {
+ld b,a
+ld a,b ; 2
+cp a,%1
+} by {
+ld b,a
+cp a,%1
+}
+
+// Select the absolute encoding of the same conditional transfer.
+// The assembler relocates the symbolic destination; flags are unchanged.
+replace {
+jr nz,%1
+} by {
+jp nz,%1
+}
+
+replace {
+ld c,a
+ld a,c
+push af
+} by {
+ld c,a
+push af
+}

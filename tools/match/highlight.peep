@@ -1,0 +1,50 @@
+// C already equals A; comparing the existing accumulator is identical.
+// Native SDCC also emits CP with an implicit A operand.
+replace {
+ld c,a
+ld a,c
+cp %1
+} by {
+ld c,a
+cp %1
+}
+
+replace {
+ld c,a
+ld a,c
+cp a,%1
+} by {
+ld c,a
+cp a,%1
+}
+
+replace {
+ld c,a
+ld a,c ; 2
+cp a,%1
+} by {
+ld c,a
+cp a,%1
+}
+
+// OR already sets exactly the same flags as a second OR of A with itself.
+replace {
+or a,(hl)
+or a,a
+} by {
+or a,(hl)
+}
+
+// C is overwritten after the subtraction; neither intervening instruction
+// reads it. Preserve the single memory read, accumulator, and subtraction flags.
+replace {
+ld c,a
+ld a,c
+ld hl,#%1 + 0
+sub a,(hl)
+ld c,a
+} by {
+ld hl,#%1 + 0
+sub a,(hl)
+ld c,a
+}

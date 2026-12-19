@@ -1,0 +1,462 @@
+; Bank $01 -- UI string table + help text (incl. the FX command help popups)
+4485 CartridgeTest      ; hardware self-test screen: ROM/SRAM checks ("CARTRIDGE TEST"/"FAIL!")
+51F4 PitchSpeedNames    ; [4][5] pitch-speed display names "STEP"/"TICK"/"DRUM"/"FAST"
+764C LoadCommandHelp    ; resolve command (sp+8) -> help string in wStrBuffer + wVramCursor; shown at screen top on double-A. B/F/H/S/W are context-cased (by $C41D), the rest via CommandHelpTable
+776E CommandHelpTable   ; [command] -> "X: DESCRIPTION" string pointer (index = command*2; 0 = context-cased above)
+
+; --- UI functions called from bank 0 (bank $01 paged in) ---
+4CF1 UiInitScreen        ; screen setup: UiPalette + UiMemFill + UiLoadHwTables
+4487 DrawCartTest               ; boot CARTRIDGE TEST screen (ROM checksum + SRAM self-test)
+4FEC UiSetPlayMode       ; access wPlayMode, clear $c6a8, jp into UiInstrRead
+7860 UiShowMessage       ; set up the timed status message (wMsgTimer / wMsgStrPtr)
+7878 UiUpdateMessage     ; timed message + wSelectHeld handling
+4811 CheckJkMarker              ; check the 'jk' SRAM-init marker at $a13e/$a13f (unreferenced)
+4848 CheckSongInitFlag   ; ReadSongByte $be78/$be79 ('rb' memory-init marker)
+50A0 UiReadSongProp      ; ReadSongByte $bfb3 (song property), compare $3c
+48D4 WriteSongInitFlag   ; WriteSongByte $be78 (set the 'rb' init marker)
+4D67 UiValidateByte      ; bounds-check a value < $80 (DebugTrap otherwise)
+4EA3 WriteSongByteWrap   ; thin WriteSongByte wrapper
+45D1 UiClearSram         ; enable SRAM + ClearSramWindow
+
+; --- UI message / status strings (db "..."; referenced by the draw code) ---
+4557 TxtCartridgeTest           ; "CARTRIDGE TEST"
+4A44 TxtSpch                    ; "SPCH" default speech-instrument name
+52DE TxtCopiedInstr     ; "COPIED INSTR"
+54F6 TxtClonedTable     ; "CLONED TABLE"
+55BC TxtPastedInstr     ; "PASTED INSTR"
+75C7 TxtOutOfMemory     ; "OUT OF MEMORY. CLEAN SONG DATA IN PROJECT SCREEN"
+7602 TxtTapAddChain     ; "TAP A TO ADD CHAIN!"
+7620 TxtTapAddPhrase    ; "TAP A TO ADD PHRASE!"
+763F TxtMax16Marks      ; "MAX 16 MARKS"
+7945 TxtBlank5          ; 5 spaces + NUL (blank/clear string)
+
+; --- data tables (were decoded as code) ---
+40EA DefaultWaveFrameB1  ; [16] default wave frame (32-nibble ramp), memcpy'd into wave_frames by $47E5
+57BF ScreenPalChain             ; CGB palette block: CHAIN screen
+7498 TxtBlankString2   ; blank (zero) display string (ref $6D98)
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+4000 UiTestSramLo               ; cartridge RAM test, SRAM banks 0-3: write/read-back pattern via $33f9 (part of CartridgeTest)
+445A UiTestSramHi               ; probe SRAM banks 4-15 (enable $0a, select bank, call $20c4); jp CartridgeTest on mismatch
+493B CopyInstrName              ; copy instrument arg's 5-char name -> wNameEditBuf (speech $40 -> "SPCH")
+4A49 WriteInstrName             ; wNameEditBuf -> instrument name storage ($be7a + instr*5)
+4B15 UiLoadHwTables             ; load CGB/DMG-specific tables: palette-ish -> $cd28, 216-byte note-period table -> wNotePeriods ($cf28)
+4B5E ClearOamBuffer             ; MemSet(wOamBuffer,0,$a0) + sprite state reset
+4C61 ApplyColorSet              ; load the wColorSet CGB BG+OBJ palettes (hw $11 check, set_bkg_palette)
+4CFB MarkPhraseUsed             ; set the phrase-alloc bit (song $3E82 bitmap) for phrase arg
+500D UpdateWorkClock            ; 60-frame tick: advance the TOTAL WORK time clock counters ($c6a8...)
+5208 DrawSpeedGlyph             ; draw the 2-tile speed icon (SpeedGlyphTiles[value&7])
+5243 DrawStringBC               ; draw the string pointed to by bc (shared tail of the flag-name drawers)
+52EB CopySong16                 ; copy a 16-byte song-data row src->dst via Read/WriteSongByte
+5331 CopyTableData              ; copy table src->dst across the table column regions (song $3680/$3880/$3A80)
+55C9 GetScreenPalette           ; -> de = CGB BG palette block for wCurrentScreen (INSTR varies by instr type)
+6CD7 UiDrawTextHw               ; read instrument (GetScreenPalette); draw via CGB path (UiDrawScreenCgb) or DMG path (UiDrawScreenDmg) per hGameboyType
+6D23 UiClearBgMap               ; clear BG tilemap from $9800 (VBK-aware: bank1 attrs on CGB)
+6D53 DrawTopBar                 ; top status bar: active message (wMsgStrPtr) or screen title + hex number
+7955 DrawCrashScreen            ; "DONT PANIC!" crash/diagnostic screen (ROM/STK/PLY/CVW dumps)
+7BDE ResetEditorState           ; clear selection rect, clipboard type, cursor mode (+$c412)
+7DE8 ClearSramWindow           ; zero the whole $A000-$BFFF SRAM window (8 bytes/iter until h==$c0); used during init/format
+7DFA UiDrawScreenCgb            ; copy 18x20 chars (arg ptr) -> $9800 with per-char CGB palette attribute (VBK1)
+7E4D UiDrawScreenDmg            ; copy 18x20 chars (arg ptr) -> $9800 (DMG, no palette attrs)
+7E73 UiDrawHelpStr              ; stage 20 bytes (arg) -> $c7b0 string buffer (save src ptr $c7c4/5), then DrawCrashScreen
+7ED2 UiLoadObjPalette           ; upload object palette: write rOBPI/rOBPD from [bc], index/count from args
+; --- indirect (FarCall) target ---
+75BD ShowOutOfMemory ; push TxtOutOfMemory, call ShowMessage
+75F8 ShowTapAddChain ; push TxtTapAddChain, call ShowMessage
+
+; --- song-data allocation, clipboard, message bar (FarCall targets) ---
+4E43 FreeChain          ; clear chain-alloc bit (song $3EA2 bitmap) and write back
+4EB3 AllocNextFreePhrase ; scan phrase-alloc bitmap ($3E82) from current phrase, mark first free; full -> ShowOutOfMemory, ret $ff
+5253 CopyInstrument     ; "COPIED INSTR": wClipboardType=6, copy 16 instr bytes -> screen scratch
+546E CloneInstrTable    ; on instr TABLE field: alloc table copy (bank1f), "CLONED TABLE", write #|$20
+5503 PasteInstrument    ; if select-held + clipboardType==6: paste 16 bytes back into instrument
+74F7 DrawMessageBar     ; render wStrBuffer (20 ch) to tilemap row 0 + CGB attrs (MsgBarAttrRow)
+7616 ShowTapAddPhrase   ; push TxtTapAddPhrase, call ShowMessage
+7635 ShowMax16Marks     ; push TxtMax16Marks, call ShowMessage
+781F ClearMessageBar    ; zero wMsgStrPtr, fill top bar with spaces
+7C86 LoadProjectSettings ; audio off; read key-repeat/sync/clone/colorset from song properties ($bfbc+), clamp, re-init palettes
+
+; --- FX command help strings (CommandHelpTable targets; shown on double-A) ---
+6FB8 TxtHelpA           ; "A: RUN TABLE [00-1F=PLAY, 20=STOP]"
+6FDB TxtHelpBNote       ; "B: MAYBE PLAY NOTE; ..." (phrase screen)
+7016 TxtHelpBHop        ; "B: MAYBE HOP; ..." (table screen)
+705E TxtHelpC           ; "C: CHORD [EACH DIGIT=SEMITONES TO ADD]"
+7085 TxtHelpD           ; "D: DELAY NOTE [TICKS]"
+709B TxtHelpE           ; "E: VOLUME ENVELOPE; ..."
+7123 TxtHelpFTune       ; "F: FINETUNE [PU2 TUNE,FINETUNE]"
+7143 TxtHelpFOffset     ; "F: KIT/SYNTH OFFSET; 01-7F=INCREASE, FF-80=DECREASE"
+7177 TxtHelpG           ; "G: SET GROOVE [00-1F]"
+718D TxtHelpHPhrase     ; "H0X: HOP TO NEXT PHRASE; ..." (phrase screen)
+71EF TxtHelpHTable      ; "H: HOP TO STEP; ..." (table screen)
+723A TxtHelpK           ; "K: KILL NOTE AFTER N TICKS"
+7255 TxtHelpL           ; "L: SLIDE TO NOTE, DIGITS=TIME. ..."
+72AE TxtHelpM           ; "M: MASTER VOLUME [LEFT,RIGHT] ..."
+730A TxtHelpO           ; "O: SET OUTPUT [LEFT/RIGHT]"
+7325 TxtHelpP           ; "P: PITCH BEND [01-7F=UP, FF-80=DOWN, 00=OFF]"
+7352 TxtHelpR           ; "R: RETRIG; ..."
+73BC TxtHelpT           ; "T: SET TEMPO; 28-FF=40-255 BPM, 00-27=256-295 BPM"
+73EE TxtHelpV           ; "V: VIBRATO [SPEED,DEPTH]; V00=STOP"
+7411 TxtHelpWShort      ; "W: WAVE"
+7419 TxtHelpW           ; "W: WAVE [SPEED,LENGTH] 0=NO CHANGE"
+743C TxtHelpZ           ; "Z: RANDOMIZE; ..."
+7796 TxtHelpSKit        ; "S: MOVE KIT LOOP POINTS; ..." (kit instr)
+77DF TxtHelpSNoise      ; "S: ADD TO NOISE SHAPE; DIGITS ARE INDEPENDENT"
+780D TxtHelpSSweep      ; "S: SET PU1 SWEEP" (pulse 1)
+
+; --- message bar attributes + screen name strings ---
+7484 MsgBarAttrRow      ; 20 x $04: CGB attribute row for the top message bar
+74AC TxtScreenLive      ; "LIVE"
+74B1 TxtScreenSong      ; "SONG"
+74B6 TxtScreenChain     ; "CHAIN "
+74BD TxtScreenPhrase    ; "PHRASE "
+74C5 TxtScreenTable     ; "TABLE "
+74CC TxtScreenProject   ; "PROJECT "
+74D5 TxtScreenFile      ; "FILE "
+74DB TxtScreenInstr     ; "INSTR "
+74E2 TxtScreenWave      ; "WAVE "
+74E8 TxtScreenSynth     ; "SYNTH "
+74EF TxtScreenGroove    ; "GROOVE "
+
+; --- unreferenced allocation/draw helpers (linked but dead) ---
+4DD3 FreePhrase         ; clear phrase-alloc bit (song $3E82 bitmap) and write back (unreferenced)
+4F59 IsChainUsed        ; e = chain-alloc bit for chain arg <$80 (unreferenced)
+4F99 IsPhraseUsed       ; e = phrase-alloc bit for phrase arg != $ff (unreferenced)
+518C DrawSpeedModeName  ; draw "STEP"/"TICK"/"DRUM"/"FAST" by arg flag bits (unreferenced)
+51F4 TxtStep            ; "STEP"
+51F9 TxtTick            ; "TICK"
+51FE TxtDrum            ; "DRUM"
+5203 TxtFast            ; "FAST"
+522D DrawOnOffName      ; draw " ON"/"OFF" by arg bit 5 (unreferenced)
+524B TxtOff             ; "OFF"
+524F TxtOn              ; " ON"
+4566 TxtRomDots                 ; "ROM..."
+51EE SpeedGlyphTiles            ; 6 tile indices for the speed icon pairs
+7B7A TxtDontPanic               ; "DONT PANIC!"
+7B86 TxtPleaseMailThis          ; "PLEASE MAIL THIS"
+7B97 TxtDataToInfoAt            ; "DATA TO INFO AT"
+7BA7 TxtLittleSoundDj           ; "LITTLESOUNDDJ.COM"
+7BB9 TxtRomColon                ; "ROM:"
+7BBE TxtStkColon                ; "STK:"
+7BC3 TxtPlyColon                ; "PLY:"
+7BC8 TxtCvwColon                ; "CVW:"
+7BCD TxtCgb                     ; "CGB"
+7BD1 TxtGba                     ; "GBA"
+7BD5 TxtSynColon                ; "SYN:"
+7BDA TxtAst                     ; "AST"
+794B CrashHandler               ; crash entry: di, dump state, DrawCrashScreen ("DONT PANIC!")
+40FA NoteFreqTable              ; [semitone 0-107] -> GB frequency period (108 x dw, copied by UiLoadHwTables)
+41D2 NoteFreqDeltaTable         ; companion 108 x dw pitch table (finetune/delta variant, UiLoadHwTables)
+42AA PitchCurve                 ; rising pitch-response curve (UiLoadHwTables)
+5927 ScreenPalTable             ; CGB palette block: TABLE screen
+5A8F ScreenPalPhrase            ; CGB palette block: PHRASE screen
+5BF7 ScreenPalGroove            ; CGB palette block: GROOVE screen
+5D5F ScreenPalProject           ; CGB palette block: PROJECT screen
+5EC7 ScreenPalSong              ; CGB palette block: SONG screen
+602F ScreenPalInstrPulse        ; CGB palette block: INSTR screen, PULSE type
+6197 ScreenPalInstrWave         ; CGB palette block: INSTR screen, WAVE type
+62FF ScreenPalInstrKit          ; CGB palette block: INSTR screen, KIT type
+6467 ScreenPalInstrNoise        ; CGB palette block: INSTR screen, NOISE type
+65CF ScreenPalSpeech            ; CGB palette block: SPEECH instrument / word list
+6737 ScreenPalWave              ; CGB palette block: WAVE screen
+689F ScreenPalSynth             ; CGB palette block: SYNTH screen
+6A07 ScreenPalWord              ; CGB palette block: WORD screen
+6B6F ScreenPalFile              ; CGB palette block: FILE screen
+4144 NoteFreq37                 ; NoteFreqTable entry 37 (period $0714) -- exact symbol for Emulicious's interior split
+4247 NoteFreqD58Hi              ; hi byte of NoteFreqDeltaTable entry 58 (interior split)
+5099 TxtPctDColon               ; "%d:"
+509D TxtPctD01                  ; "%d"
+4F44 AllocNextFreePhraseMid ; @deploy-only: operand byte of the jp at $4F42 (walker artifact)
+6F8E TxtVersion                 ; "V9.4.0  (c) 2000 JOHAN KOTLINSKI" (chars drawn individually by DrawCrashScreen)
+6F91 TxtVerMinor                ; '4' minor version digit (string continues)
+6FAE TxtTooBusy                 ; "TOO BUSY!" (CPU overload message)
+6F8F TxtVerMajor                ; '9' major version digit
+6F90 TxtVerDot1                 ; '.'
+6F92 TxtVerDot2                 ; '.'
+6F93 TxtVerPatch                ; '0' patch digit + "  (c) 2000 JOHAN KOTLINSKI"
+
+; --- structural local names (loop heads / common exits) ---
+4015 .loop                ; loop head in UiTestSramLo
+402A .loop2               ; loop head in UiTestSramLo
+4079 .loop3               ; loop head in UiTestSramLo
+408E .loop4               ; loop head in UiTestSramLo
+40E6 .done                ; common exit of UiTestSramLo
+43D5 .loop                ; loop head in PitchCurve
+4462 .loop                ; loop head in UiTestSramHi
+44F5 .loop                ; loop head in DrawCartTest
+4552 .loop2               ; loop head in DrawCartTest
+4555 .done                ; common exit of DrawCartTest
+4603 .loop                ; loop head in UiClearSram
+4655 .loop2               ; loop head in UiClearSram
+4763 .loop3               ; loop head in UiClearSram
+47D0 .loop4               ; loop head in UiClearSram
+4846 .done                ; common exit of CheckJkMarker
+48D2 .done                ; common exit of CheckSongInitFlag
+4A40 .done                ; common exit of CopyInstrName
+4B7E .loop                ; loop head in ClearOamBuffer
+4BD5 .loop2               ; loop head in ClearOamBuffer
+4C4F .loop3               ; loop head in ClearOamBuffer
+4CEF .done                ; common exit of ApplyColorSet
+4D49 .loop                ; loop head in MarkPhraseUsed
+4DB5 .loop                ; loop head in UiValidateByte
+4E21 .loop                ; loop head in FreePhrase
+4E91 .loop                ; loop head in FreeChain
+4ED7 .loop                ; loop head in AllocNextFreePhrase
+4F07 .loop2               ; loop head in AllocNextFreePhrase
+4F55 .done                ; common exit of AllocNextFreePhrase
+4F8D .loop                ; loop head in IsChainUsed
+4FDE .loop                ; loop head in IsPhraseUsed
+5097 .done                ; common exit of UpdateWorkClock
+518A .done                ; common exit of UiReadSongProp
+5269 .loop                ; loop head in CopyInstrument
+5297 .loop2               ; loop head in CopyInstrument
+52EE .loop                ; loop head in CopySong16
+532A .done                ; common exit of CopySong16
+5342 .loop                ; loop head in CopyTableData
+5356 .loop2               ; loop head in CopyTableData
+54F2 .done                ; common exit of CloneInstrTable
+5534 .loop                ; loop head in PasteInstrument
+555D .loop2               ; loop head in PasteInstrument
+55B8 .done                ; common exit of PasteInstrument
+56A5 .done                ; common exit of GetScreenPalette
+6D1F .done                ; common exit of UiDrawTextHw
+6D33 .loop                ; loop head in UiClearBgMap
+6D3F .loop2               ; loop head in UiClearBgMap
+6D51 .done                ; common exit of UiClearBgMap
+6EA6 .loop                ; loop head in DrawTopBar
+6F33 .loop2               ; loop head in DrawTopBar
+6F7A .done                ; common exit of DrawTopBar
+750A .loop                ; loop head in DrawMessageBar
+751F .loop2               ; loop head in DrawMessageBar
+758D .loop3               ; loop head in DrawMessageBar
+776A .done                ; common exit of LoadCommandHelp
+783A .loop                ; loop head in ClearMessageBar
+78AF .loop                ; loop head in UiUpdateMessage
+7943 .done                ; common exit of UiUpdateMessage
+7A99 .loop                ; loop head in DrawCrashScreen
+7B73 .loop2               ; loop head in DrawCrashScreen
+7C82 .done                ; common exit of ResetEditorState
+7D44 .loop                ; loop head in LoadProjectSettings
+7DE4 .done                ; common exit of LoadProjectSettings
+7DEB .loop                ; loop head in ClearSramWindow
+7E05 .loop                ; loop head in UiDrawScreenCgb
+7E08 .loop2               ; loop head in UiDrawScreenCgb
+7E1F .loop3               ; loop head in UiDrawScreenCgb
+7E37 .loop4               ; loop head in UiDrawScreenCgb
+7E58 .loop                ; loop head in UiDrawScreenDmg
+7E5B .loop2               ; loop head in UiDrawScreenDmg
+7E5D .loop3               ; loop head in UiDrawScreenDmg
+7EE8 .loop                ; loop head in UiLoadObjPalette
+
+; --- structural local names (loop heads / common exits) ---
+560D .onPhrase            ; wCurrentScreen == case in GetScreenPalette
+5613 .onGroove            ; wCurrentScreen == case in GetScreenPalette
+5619 .onChain             ; wCurrentScreen == case in GetScreenPalette
+561F .onSong              ; wCurrentScreen == case in GetScreenPalette
+5625 .onTable             ; wCurrentScreen == case in GetScreenPalette
+562B .onInstr             ; wCurrentScreen == case in GetScreenPalette
+567E .onWave              ; wCurrentScreen == case in GetScreenPalette
+5684 .onProject           ; wCurrentScreen == case in GetScreenPalette
+568A .onSynth             ; wCurrentScreen == case in GetScreenPalette
+5690 .onSpeech            ; wCurrentScreen == case in GetScreenPalette
+5696 .onWord              ; wCurrentScreen == case in GetScreenPalette
+569C .onFile              ; wCurrentScreen == case in GetScreenPalette
+6D7B .notFile             ; wButtons == case in DrawTopBar
+6DB1 .onProject           ; wCurrentScreen == case in DrawTopBar
+6DF4 .onSong              ; wCurrentScreen == case in DrawTopBar
+6E20 .onChain             ; wCurrentScreen == case in DrawTopBar
+6E37 .onPhrase            ; wCurrentScreen == case in DrawTopBar
+6E4E .onTable             ; wCurrentScreen == case in DrawTopBar
+6E65 .onProject2          ; wCurrentScreen == case in DrawTopBar
+6EDA .onInstr             ; wCurrentScreen == case in DrawTopBar
+6EF1 .onWave              ; wCurrentScreen == case in DrawTopBar
+6F08 .onSynth             ; wCurrentScreen == case in DrawTopBar
+6F1F .onGroove            ; wCurrentScreen == case in DrawTopBar
+76A7 .notPhrase           ; wButtons == case in LoadCommandHelp
+76C5 .notPhrase2          ; wButtons == case in LoadCommandHelp
+4ED1 .haveStart                 ; starting phrase resolved ($ff cache -> 0)
+4F0A .maskBit                   ; shift the bit mask into place for the candidate's alloc bit
+4F29 .found                     ; free phrase found and claimed -> return it in e
+4F2F .nextCandidate             ; alloc bit set: advance (wrap $fe -> 0)
+4F3C .checkWrapped              ; back at the start? -> all phrases used, OOM
+
+
+
+
+; --- first-action / assert local names ---
+44F8 .setVramCursor
+494A .ok
+4A57 .ok
+4D09 .ok
+4D75 .ok
+4DE1 .ok
+4E51 .ok
+4F65 .ok
+4FA7 .ok
+5031 .checkPlayMode
+5075 .checkFrameCounter
+528A .loadInstrument
+52BA .setSelLeft
+5512 .checkCursorMode
+551E .checkSelectHeld
+5552 .writeInstrByte
+5588 .loadInstrument
+559E .uiDrawTextHw
+6CF2 .setMsgStrPtr
+6ED1 .drawStringTile20
+6F67 .checkCurrentScreen
+7549 .checkGameboyType
+756E .loadSelectDigitPal
+766B .ok
+7696 .checkCurrentScreen
+76B4 .checkCurrentScreenb
+76D2 .checkSongCol
+76F0 .checkSongColb
+7722 .checkSongColc
+78CD .setMsgTimer
+78FC .loadMsgStrPtr
+7907 .decMsgTimer
+790E .checkMsgTimer
+7940 .drawTopBar
+7A44 .checkBootAgbId
+7A5D .setVramCursor
+7B17 .setVramCursorb
+7CBA .loadSyncSetting
+
+
+; --- full local naming (block signature) ---
+403C .cont
+403D .random16
+4066 .cont_2
+406C .seedRng
+40A0 .cont_3
+40A1 .cont_4
+40BF .cont_5
+40C0 .ret00
+40CC .cont_6
+40D9 .cont_7
+40DF .cont_8
+4229 .cont
+432C .cont
+4391 .cont_2
+439D .cont_3
+439F .cont_4
+43CC .cont_5
+4475 .ret00
+447A .step
+447E .ret01
+44CA .drawString
+4527 .drawString_2
+45B6 .cont
+45BF .cont_2
+45D4 .cont
+45D5 .clearSramWindow
+45F3 .cont_2
+460B .step
+4612 .cont_3
+4620 .cont_4
+4639 .memSet
+4663 .cont_5
+4671 .cont_6
+4697 .cont_7
+4699 .cont_8
+46AA .cont_9
+4772 .cont_10
+47B8 .cont_11
+4801 .cont_12
+482B .readSongByte
+4844 .cont
+4876 .readSongByte
+48A3 .readSongByte_2
+48D0 .cont
+4962 .mulU16
+498A .readSongByte
+49B3 .readSongByte_2
+49DC .readSongByte_3
+4A05 .readSongByte_4
+4A82 .cont
+4AA3 .cont_2
+4AC4 .cont_3
+4AE5 .cont_4
+4B26 .cont
+4B2B .checkIsCGB
+4B49 .cont_2
+4B4E .cont_3
+4BAA .cont
+4BCB .cont_2
+4BCE .cont_3
+4C01 .testBit1
+4C11 .cont_4
+4C15 .cont_5
+4C2E .cont_6
+4C31 .cont_7
+4CD9 .loadColorSet
+4CE8 .cont
+4CEA .setrBGP
+4D4C .step
+4DB8 .step
+4E24 .step
+4E94 .step
+4F90 .step
+4FE1 .step
+4FFD .incClockFrame60
+500A .cont
+501D .setClockFrame60
+5087 .loadFrameCounter
+50E9 .writeSongByte
+50F9 .readSongByte
+5167 .writeSongByte_2
+517A .writeSongByte_3
+51A1 .testBit4
+51B5 .testBit6
+51D9 .drawString
+51E2 .drawSpeedGlyph
+523E .cont
+531F .cont
+5326 .step
+532F .step_2
+534A .step
+535B .step_2
+5492 .cont
+5495 .readCurInstrByte
+54C7 .showMessage
+5532 .cont
+555B .cont_2
+565A .cont
+5660 .cont_2
+5666 .cont_3
+566C .cont_4
+5672 .cont_5
+5678 .cont_6
+56A2 .cont_7
+6D19 .uiDrawScreenDmg
+6D4D .setrVBK
+6D7C .checkCurrentScreen_2
+6E08 .setMsgStrPtr
+6E11 .loadMsgStrPtr
+6E90 .drawString
+7536 .add16
+7545 .checkGameboyType_2
+75AB .setVramCursor
+76AC .checkCurrentScreen_2
+76CA .checkSongCol_2
+76E3 .cont
+76E8 .checkSongCol_3
+7701 .cont_2
+770C .cont_3
+7717 .checkSongCol_4
+7733 .cont_4
+7738 .cont_5
+7740 .cont_6
+7756 .showMessage
+7870 .cont
+7874 .cont_2
+7889 .checkMsgStrPtr
+7A92 .cont
+7B14 .setVramCursor_2
+7C2B .resetWorkState
+7CEB .farCall
+7D72 .setKeyDelay
+7E11 .branch
+7E19 .cont
+7E1B .setrVBK
+7E36 .readSTAT

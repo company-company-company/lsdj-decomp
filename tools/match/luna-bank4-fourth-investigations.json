@@ -1,0 +1,21 @@
+[
+  {
+    "function": "PhraseResolveCursorNote",
+    "source": "tools/match/candidates/luna_bank4_fourth.c",
+    "offset": "0x100b2",
+    "size": 84,
+    "symbols": {
+      "wSongCol": "0xc41d",
+      "wCursorMode": "0xc413",
+      "PhraseCursorNotes": "0xc907",
+      "PhraseFindNoteFromCursor": "0x4087",
+      "ReadInstrByte": "0x0a91",
+      "WriteInstrByte": "0x0953"
+    },
+    "driver": "native",
+    "flags": [],
+    "fold_conditional_trampolines": true,
+    "fold_conditional_a_reloads": true,
+    "peephole": "tools/match/return_byte.peep"
+  }
+]

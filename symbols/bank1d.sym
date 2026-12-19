@@ -1,0 +1,663 @@
+; Bank $1D -- Groove / Synth screens + softsynth renderer
+6035 RenderSynthWave    ; render a softsynth wave frame; called from MainLoop idle time (counter $C9F0, 0-15)
+
+; --- synth data tables + strings ---
+4EF0 SineTable          ; signed sine waveform (synth source): 0..$3f..0..-$3f..
+62BB SynthDispatchJumps ; jp-table for synth command dispatch (jp $62C7/$62D3/...)
+63F0 TxtFilterNone              ; "-----"
+6DDD TxtOverwrite               ; "OVERWRITE"
+41CD TxtGrooveRowBlank  ; " --    " groove/synth row template
+4B57 TxtCancelSelect1D  ; "CANCEL SELECT"
+4CD8 TxtPaste1D         ; "PASTE"
+7D8B TxtCopiedSynth     ; "COPIED SYNTH"
+; Groove editor: edits grooves[wGroove][16] at SRAM bank0 $B090 (song offset $1090).
+4000 WriteGrooveByte    ; write grooves[wGroove][step] (step in low nibble); 6 edit sites
+4058 ReadGrooveByte     ; read grooves[wGroove][step]
+40EA DrawGrooveSteps    ; draw the current groove's 16 step values (wGroove*16)
+41DA DrawGrooveScreen   ; screen idx 2: draws the groove steps
+4215 GrooveScreenUpdate ; screen idx 2 per-frame update (from ScreenUpdateTable)
+; Synth editor: softsynth_params[wSynth][16] at SRAM bank1 $BEB2 (16 synths);
+; params read via per-field getters ($6311/$68CC/... -> ReadSongByte on $BEB2).
+6354 SynthSignalIsFrame ; -> 1 if synth signal type (param 0) == 3 (FRAME mode), else 0
+6311 SynthParamAddr     ; -> &SYNTH_PARAMS[$C441]*16 + field (current synth's param block, song $3EB2/$BEB2)
+68AB DrawSynthScreen    ; screen idx 10: draws softsynth params (wave/filter/cutoff/dist/...)
+; --- synth-screen value-name tables (indexed by the synth param value) --------
+62F5 SynthPhaseNames    ; phase types " PINCH"/"  WARP"/"RESYNC" (7-byte stride)
+63F6 TxtLowp                    ; " LOWP"
+65B3 TxtClip                    ; "CLIP"
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+40AE GrooveDrawField        ; draw groove value field at cursor $c9d4 (palette by bit1) via DrawTextField
+425B DrawGrooveRow              ; draw one groove row (step<16; ticks via ReadGrooveStep, state $c9d5/$c9d6)
+435D GrooveBuildCache       ; once ($c9d5 guard): build the 16-step groove display cache $c9d6 (via $405a)
+4394 GrooveDrawFieldHw      ; like GrooveDrawField but palette per hGameboyType
+43CF GrooveScreen           ; Groove screen handler (input/draw/edit); sets wClipboardType=SCREEN_GROOVE on CUT
+4B6C GrooveScreenHw         ; Groove screen banked-draw path (sets wClipboardType=GROOVE on CUT)
+4C63 GrooveRefreshRows      ; redraw groove rows over cursor range $c40e..$c410
+4CDE GrooveRefreshRange     ; redraw groove value range around $c9d4/$c40e
+4D81 SynthRenderWaveA           ; render synth waveform segment using wave tables $4EF0/$50F0 ($c9e8/$c9ed)
+5190 SynthRenderWaveB           ; render synth waveform segment (variant of SynthRenderWaveA)
+5323 SynthComposeWave           ; main synth wave composition (wSynthRenderIdx, buffer $ca34); large
+5695 SynthRenderWaveType        ; dispatch waveform shape by type $c9e9 (jump table $56bd); buffer $ca94
+58DA SynthWrapIndex32           ; return (arg+1) & $1f (wave sample index wrap)
+58E6 ClearSynthWaveBufs         ; clear the two 64-byte synth wave work buffers ($cab8/$caf8)
+5BBD ClearSynthWaveBufs2        ; duplicate of ClearSynthWaveBufs (second compile)
+5E53 SynthFilterPass            ; filter/transform 32 wave samples using $c9ec
+5F00 SynthApplyFilter           ; dispatch filter by $c9eb (2->ClearSynthWaveBufs2, 3->SynthFilterPass, else 58E6); gated $c9ec
+5F29 SynthWriteWaveCol          ; write an edited wave column (<$20) from the edit state ($cb60) into song data
+5F90 SynthReadWaveSram          ; read synth wave bytes from SRAM $AF00 + $c441*32
+60A7 SynthCalcParamAddr         ; pick SRAM base $bfc4/$bfc5 by bit3 of arg -> synth param pointer
+6115 SynthReadParam             ; read synth param via SynthCalcParamAddr + ReadSongByte (bank1)
+6144 SynthCopyParam             ; copy one synth parameter byte (SynthCalcParamAddr src->dst)
+6193 SynthFillWaveRange         ; fill/interpolate a wave value range (16-step; <-SynthLoadWaveTable)
+62A8 DrawSynthField             ; draw a synth field (jp-table $62bb dispatch by field type)
+636E DrawSynthFilterField       ; draw the FILTER type field (" LOWP"...; "-----" empty; jp-table $63a6)
+6414 DrawSynthWaveField         ; draw the waveform type row (glyph strings "iiii"/"mmmm"; jp-table $6437)
+649F SynthLoadWaveDataA         ; read wave data via index $c442 + ROM table $60F5
+6503 SynthLoadWaveDataB         ; read wave data via index $c442 + ROM table $60F5 (variant)
+6577 DrawSynthDistField         ; draw the DIST field: "CLIP"/"FOLD"/"WRAP"
+65C2 DrawSynthNumber            ; draw the synth number header (wSynthScreen)
+6709 DrawSynthHexRowA           ; draw a START/END hex pair row of the synth screen (section A; "--" empty)
+6791 DrawSynthHexRowB           ; draw a START/END hex pair row (section B)
+6819 DrawSynthHexRowC           ; draw a START/END hex pair row (section C)
+6865 DrawSynthHexRowD           ; draw a START/END hex pair row (section D), then SynthLoadWaveDataB re-render
+68F9 SynthDataAddr         ; compute SRAM address of synth $c441 data (index*N + base)
+6935 SynthLoadWaveType          ; read 2 synth params from SRAM -> $c9ed, $c9e9 (wave type)
+6967 SynthLoadWaveTable         ; read packed param from SRAM, build wave table $ca94 (via SynthFillWaveRange)
+6997 SynthLoadFilterParams      ; read 2 synth params from SRAM -> $c9ee, $c9eb (filter)
+6B33 BuildOverwritePrompt       ; build the OVERWRITE prompt string (wStringSrc)
+6D0F SynthDrawWaveView          ; draw synth wave view; layout depends on $cb62 toggle
+6D6F SynthOverwriteWaves        ; "OVERWRITE": render the synth into the wave frames ($cb61/$cb62 range)
+6E00 RedrawScreenFar            ; FarCall home RedrawScreen ($24dd)
+6E11 SynthHandleViewKeys        ; synth-screen key dispatch ($c575: toggle views $cb61/$cb62, RedrawScreenFar)
+6E6E WriteSynthParam            ; synth_params[wSynthScreen*16+n] = value (song $3EB2); 24 uses
+6EB6 ReadSynthParamPair         ; read a synth param byte (variant 1 of the row accessors)
+6F3F ReadSynthParamPair2        ; read a synth param byte (variant 2)
+6FC4 DrawSynthParamPair         ; read + DrawHexByte a synth param (variant 1)
+702B DrawSynthParamPair2        ; read + DrawHexByte a synth param (variant 2)
+708E SynthFieldIncHi            ; current synth field: +$10 on the hi nibble (clamp $f0), WriteSynthParam
+70BC SynthFieldIncLo            ; current synth field: +1 on the lo nibble (clamp $0f)
+70E4 SynthFieldDecHi            ; current synth field: -$10 on the hi nibble
+7111 SynthFieldDecLo            ; current synth field: -1 on the lo nibble
+; --- functions called from bank 0 (this bank paged in) ---
+7138 SynthScreenInput           ; synth-screen input dispatch (wButtons + SynthReadParam)
+4D58 GrooveResetState           ; reset groove screen state ($c9d5=0 + 16-slot loop)
+4451 DrawGrooveCursor           ; groove cursor-row highlight (wGrooveRow, select palettes)
+4B65 TxtSelect1D       ; "SELECT" (pairs with TxtCancelSelect1D)
+7D98 TxtPastedSynth    ; "PASTED SYNTH"
+
+; --- softsynth shape banks (SynthRenderWaveB and $4db1 reader) ---
+4EF0 SynthShapeTableA   ; signed seed samples for synth wave rendering (selected when the shape flag is 0)
+50F0 SynthShapeTableB   ; second shape bank (SynthShapeTableA+$200)
+405A ReadGrooveStep     ; e = groove data[wGroove*16 + step] (song $1090); asserts step & wGroove<$20
+6489 TxtWaveGlyphI              ; "iiii" waveform glyph row
+648E TxtWaveGlyphM              ; "mmmm" waveform glyph row
+65B8 TxtFold1D                  ; "FOLD"
+65BD TxtWrap1D                  ; "WRAP"
+60E6 SynthFieldLayout           ; per-synth-field {x,y,width} layout (16 fields x 3)
+435A TxtPctD1D                  ; "%d"
+6DE7 TxtHandDrawn               ; "HAND-DRAWN"
+6DF2 TxtWavesQ                  ; "WAVES?"
+6DF9 TxtYes1D                   ; "YES"
+6DFD TxtNo1D                    ; "NO"
+62C7 DrawPhasePinch             ; synth PHASE field case: draw " PINCH"
+62D3 DrawPhaseWarp              ; synth PHASE field case: draw "  WARP"
+62DF DrawPhaseResync            ; synth PHASE field case: draw "RESYNC"
+62EB DrawPhaseResyn2            ; synth PHASE field case: draw "RESYN2"
+62FC TxtPhaseWarp               ; "  WARP"
+6303 TxtPhaseResync             ; "RESYNC"
+630A TxtPhaseResyn2             ; "RESYN2"
+
+; --- structural local names (loop heads / common exits) ---
+4026 .loop                ; loop head in WriteGrooveByte
+4080 .loop                ; loop head in ReadGrooveStep
+4103 .loop                ; loop head in DrawGrooveSteps
+412D .loop2               ; loop head in DrawGrooveSteps
+4259 .done                ; common exit of GrooveScreenUpdate
+4262 .loop                ; loop head in DrawGrooveRow
+4356 .done                ; common exit of DrawGrooveRow
+436A .loop                ; loop head in GrooveBuildCache
+4392 .done                ; common exit of GrooveBuildCache
+444D .done                ; common exit of GrooveScreen
+462B .loop                ; loop head in DrawGrooveCursor
+46DE .loop2               ; loop head in DrawGrooveCursor
+4799 .loop3               ; loop head in DrawGrooveCursor
+495E .loop4               ; loop head in DrawGrooveCursor
+4AE6 .loop5               ; loop head in DrawGrooveCursor
+4B53 .done                ; common exit of DrawGrooveCursor
+4BE6 .loop                ; loop head in GrooveScreenHw
+4C56 .done                ; common exit of GrooveScreenHw
+4C92 .loop                ; loop head in GrooveRefreshRows
+4CD4 .done                ; common exit of GrooveRefreshRows
+4D14 .loop                ; loop head in GrooveRefreshRange
+4D54 .done                ; common exit of GrooveRefreshRange
+4D60 .loop                ; loop head in GrooveResetState
+4D7F .done                ; common exit of GrooveResetState
+4DDD .loop                ; loop head in SynthRenderWaveA
+4E34 .loop2               ; loop head in SynthRenderWaveA
+4E6D .loop3               ; loop head in SynthRenderWaveA
+4EA1 .loop4               ; loop head in SynthRenderWaveA
+4EEC .done                ; common exit of SynthRenderWaveA
+520B .loop                ; loop head in SynthRenderWaveB
+5267 .loop2               ; loop head in SynthRenderWaveB
+52A0 .loop3               ; loop head in SynthRenderWaveB
+52D4 .loop4               ; loop head in SynthRenderWaveB
+531F .done                ; common exit of SynthRenderWaveB
+536A .loop                ; loop head in SynthComposeWave
+5384 .loop2               ; loop head in SynthComposeWave
+5408 .loop3               ; loop head in SynthComposeWave
+543E .loop4               ; loop head in SynthComposeWave
+5527 .loop5               ; loop head in SynthComposeWave
+55D4 .loop6               ; loop head in SynthComposeWave
+561F .loop7               ; loop head in SynthComposeWave
+5676 .loop8               ; loop head in SynthComposeWave
+5691 .done                ; common exit of SynthComposeWave
+583C .loop                ; loop head in SynthRenderWaveType
+58D6 .done                ; common exit of SynthRenderWaveType
+592C .loop                ; loop head in ClearSynthWaveBufs
+5AF7 .loop2               ; loop head in ClearSynthWaveBufs
+5B5A .loop3               ; loop head in ClearSynthWaveBufs
+5BB9 .done                ; common exit of ClearSynthWaveBufs
+5BF7 .loop                ; loop head in ClearSynthWaveBufs2
+5C10 .loop2               ; loop head in ClearSynthWaveBufs2
+5C58 .loop3               ; loop head in ClearSynthWaveBufs2
+5C8F .loop4               ; loop head in ClearSynthWaveBufs2
+5E4F .done                ; common exit of ClearSynthWaveBufs2
+5E68 .loop                ; loop head in SynthFilterPass
+5E7D .loop2               ; loop head in SynthFilterPass
+5F28 .done                ; common exit of SynthApplyFilter
+5F30 .loop                ; loop head in SynthWriteWaveCol
+5F8C .done                ; common exit of SynthWriteWaveCol
+5FA2 .loop                ; loop head in SynthReadWaveSram
+5FBC .loop2               ; loop head in SynthReadWaveSram
+6031 .done                ; common exit of SynthReadWaveSram
+6138 .loop                ; loop head in SynthReadParam
+6171 .loop                ; loop head in SynthCopyParam
+61B2 .loop                ; loop head in SynthFillWaveRange
+61E5 .loop2               ; loop head in SynthFillWaveRange
+622B .loop3               ; loop head in SynthFillWaveRange
+6264 .loop4               ; loop head in SynthFillWaveRange
+62A4 .done                ; common exit of SynthFillWaveRange
+62F4 .done                ; common exit of DrawPhaseResyn2
+631E .loop                ; loop head in SynthParamAddr
+63EE .done                ; common exit of DrawSynthFilterField
+6487 .done                ; common exit of DrawSynthWaveField
+64B3 .loop                ; loop head in SynthLoadWaveDataA
+64FF .done                ; common exit of SynthLoadWaveDataA
+6517 .loop                ; loop head in SynthLoadWaveDataB
+6573 .done                ; common exit of SynthLoadWaveDataB
+65B2 .done                ; common exit of DrawSynthDistField
+65CF .loop                ; loop head in DrawSynthNumber
+6911 .loop                ; loop head in SynthDataAddr
+6B3A .loop                ; loop head in BuildOverwritePrompt
+6B82 .loop2               ; loop head in BuildOverwritePrompt
+6E6D .done                ; common exit of SynthHandleViewKeys
+6E7B .loop                ; loop head in WriteSynthParam
+6EC3 .loop                ; loop head in ReadSynthParamPair
+6F4C .loop                ; loop head in ReadSynthParamPair2
+6FD1 .loop                ; loop head in DrawSynthParamPair
+7027 .done                ; common exit of DrawSynthParamPair
+7038 .loop                ; loop head in DrawSynthParamPair2
+708A .done                ; common exit of DrawSynthParamPair2
+7C95 .loop                ; loop head in SynthScreenInput
+7CAA .loop2               ; loop head in SynthScreenInput
+7D31 .loop3               ; loop head in SynthScreenInput
+7D47 .loop4               ; loop head in SynthScreenInput
+7D87 .done                ; common exit of SynthScreenInput
+7DB3 .loop                ; loop head in TxtPastedSynth
+
+; --- structural local names (loop heads / common exits) ---
+44CF .selRightLeft        ; wButtons == case in DrawGrooveCursor
+4526 .a                   ; wButtons == case in DrawGrooveCursor
+456F .up                  ; wButtons == case in DrawGrooveCursor
+4592 .down                ; wButtons == case in DrawGrooveCursor
+45CE .aRight              ; wButtons == case in DrawGrooveCursor
+4684 .aLeft               ; wButtons == case in DrawGrooveCursor
+4735 .aUp                 ; wButtons == case in DrawGrooveCursor
+47E0 .notAUp              ; wButtons == case in DrawGrooveCursor
+4864 .bRight              ; wButtons == case in DrawGrooveCursor
+487E .bUp                 ; wButtons == case in DrawGrooveCursor
+48A2 .bDown               ; wButtons == case in DrawGrooveCursor
+48C6 .bLeft               ; wButtons == case in DrawGrooveCursor
+48DF .aB                  ; wButtons == case in DrawGrooveCursor
+49A0 .selA                ; wButtons == case in DrawGrooveCursor
+49E3 .selStart            ; wButtons == case in DrawGrooveCursor
+49FE .start               ; wButtons == case in DrawGrooveCursor
+4A49 .selUp               ; wButtons == case in DrawGrooveCursor
+4A71 .b                   ; wButtons == case in DrawGrooveCursor
+4A90 .selB                ; wButtons == case in DrawGrooveCursor
+6E3C .left                ; wButtons == case in SynthHandleViewKeys
+6E47 .right               ; wButtons == case in SynthHandleViewKeys
+6E52 .a                   ; wButtons == case in SynthHandleViewKeys
+7196 .notA                ; wButtons == case in SynthScreenInput
+7231 .up                  ; wButtons == case in SynthScreenInput
+7285 .down                ; wButtons == case in SynthScreenInput
+72E8 .left                ; wButtons == case in SynthScreenInput
+732F .right               ; wButtons == case in SynthScreenInput
+
+
+
+
+; --- first-action / assert local names ---
+4010 .ok
+401C .okb
+406A .ok
+4076 .okb
+40BE .ok
+40CE .loadGrooveRow
+40F9 .ok
+4163 .drawStringTile20
+4179 .checkGrooveRow
+41C6 .drawGrooveRow
+42EE .loadShadowDigitPal
+43A4 .ok
+43B3 .loadGrooveRow
+4441 .loadShadowDigitPal
+4512 .drawGrooveScreen
+4567 .drawGrooveRow
+457B .grooveDrawFieldHw
+458A .drawGrooveRowb
+45B3 .decGrooveRow
+45B7 .grooveDrawFieldHwb
+45C6 .drawGrooveRowc
+45EA .loadSelTop
+467C .drawGrooveRowd
+46A0 .loadSelTopb
+472D .drawGrooveRowe
+4751 .loadSelTopc
+47CF .checkButtons
+485C .drawGrooveRowf
+486E .setMsgStrPtr
+488D .setGroove
+4892 .setMsgStrPtrb
+48B1 .setGrooveb
+48B6 .setMsgStrPtrc
+48CF .setMsgStrPtrd
+4912 .grooveDrawField
+4998 .drawGrooveScreenb
+49CB .setSelectHeld
+4A24 .setCurrentScreen
+4A2C .setCurrentScreenb
+4AE1 .setGrooveRow
+4B04 .setSelTop
+4BAA .setCursorMode
+4C3D .loadSelTop
+4C72 .loadSelBottom
+4C8B .loadSelTop
+4CD1 .drawGrooveSteps
+4D07 .loadSelTop
+4D2C .ok
+5F19 .clearSynthWaveBufs2
+5F1F .synthFilterPass
+5F25 .clearSynthWaveBufs
+5F75 .loadWaveEditX
+6042 .ok
+6099 .synthRenderWaveType
+609C .synthComposeWave
+60DF .ok
+6625 .drawSynthFilterField
+6680 .setVramCursor
+66AA .setVramCursorb
+6758 .setVramCursor
+6806 .setVramCursor
+6E65 .setOverwriteStart
+716D .checkOverwriteStart
+717D .loadSelectDigitPal
+71A1 .checkButtons
+720D .checkAPressEnabled
+7257 .setSynthCursor
+725F .synthSignalIsFrame
+726C .synthSignalIsFrameb
+7279 .decSynthCursor
+727D .synthLoadWaveDataB
+72BB .setSynthCursorb
+72C2 .synthSignalIsFramec
+72CF .synthSignalIsFramed
+72DC .incSynthCursor
+72E0 .synthLoadWaveDataBb
+7320 .loadSynthCursor
+7327 .synthLoadWaveDataBc
+7367 .loadSynthCursorb
+736E .synthLoadWaveDataBd
+73E0 .checkButtonsSame
+743E .drawSynthWaveField
+7444 .checkButtonsSameb
+7473 .checkButtonsSamec
+750F .checkButtonsSamed
+7543 .synthFieldIncHi
+7552 .synthFieldIncLo
+75DE .synthDataAddr
+7650 .checkButtonsSamee
+76AA .drawSynthWaveFieldb
+76B0 .checkButtonsSamef
+76DC .checkButtonsSameg
+7771 .checkButtonsSameh
+77A4 .synthFieldDecHi
+77B3 .synthFieldDecLo
+781F .synthDataAddrb
+788F .synthFieldIncHib
+78A1 .synthFieldIncLob
+79C2 .synthDataAddrc
+7A32 .synthFieldDecHib
+7A44 .synthFieldDecLob
+7B4B .synthDataAddrd
+7B53 .setMsgStrPtr
+7B6D .setMsgStrPtrb
+7B86 .checkButtonsSamei
+7BA6 .checkButtonsSamej
+7BCE .checkButtonsSamek
+7BF0 .checkButtonsSamel
+7C12 .checkButtonsSamem
+7C1F .loadSynthCursorc
+7C3D .loadSynth
+7CE0 .setSelLeft
+7D07 .checkCursorMode
+7D7A .synthDataAddre
+
+
+; --- full local naming (block signature) ---
+400D .checkGroove
+402B .index
+4067 .checkGroove
+4085 .index
+40BB .loadGrooveRow_2
+40CC .loadGrooveRow_3
+4108 .step
+4190 .cont
+4192 .cont_2
+4198 .testBit1
+41A6 .cont_3
+41A8 .cont_4
+41AB .cont_5
+41F9 .farCall
+4250 .clearSpriteY
+429E .readGrooveStep
+42C2 .cont
+42FA .mulU16
+434F .cont_2
+43A1 .checkGameboyType
+43B1 .loadGrooveRow_2
+43E2 .loadGrooveRow
+43E6 .setGrooveRow
+442D .testBit1
+4521 .ret01
+4616 .setGrooveRow_2
+4624 .cont
+464A .cont_2
+46CC .setGrooveRow_3
+46DA .cont_3
+470D .cont_4
+477D .setGrooveRow_4
+478B .cont_5
+47A2 .cont_6
+47E5 .cont_7
+4855 .drawGrooveRow_2
+4977 .readGrooveStep
+49F9 .ret01_2
+4A0E .ret01_3
+4A13 .loadMapCol
+4A31 .farCall
+4B16 .grooveScreenHw
+4B24 .showMessage
+4B51 .cont_8
+4B9D .checkSelTop
+4BB2 .setSelLeft
+4BD4 .cont
+4BD9 .showMessage
+4C24 .cont_2
+4C26 .writeGrooveByte
+4C33 .loadSelTop_2
+4CCB .drawGrooveSteps_2
+4CED .loadGrooveRow
+4D29 .checkGameboyType
+4D39 .cont
+4D3B .cont_2
+4DA0 .cont
+4DA1 .cont_2
+4DB1 .cont_3
+4DB9 .checkGrooveRow
+4DD9 .cont_4
+4DF9 .checkGrooveRow_2
+4E0F .setGrooveRow
+4E18 .cont_5
+4E75 .step
+4E9D .cont_6
+4EA9 .step_2
+4EAC .cont_7
+4EE6 .cont_8
+51A0 .cont
+51A1 .cont_2
+51B1 .cont_3
+51B9 .checkGrooveRow
+51F1 .loadGrooveRow
+5207 .cont_4
+5229 .checkGrooveRow_2
+523F .setGrooveRow
+5248 .cont_5
+52A8 .step
+52D0 .cont_6
+52DC .step_2
+52DF .cont_7
+5319 .cont_8
+5372 .step
+5389 .step_2
+53B1 .cont
+53B2 .cont_2
+5446 .testBit3
+5475 .cont_3
+54AB .cont_4
+54CB .cont_5
+54EC .cont_6
+5562 .cont_7
+5599 .cont_8
+566D .cont_9
+567B .step_3
+568B .cont_10
+56C9 .checkGrooveRow
+5708 .loadGrooveRow
+5732 .loadGrooveRow_2
+5759 .loadBank1EBlock
+5783 .checkGrooveRow_2
+5798 .loadGrooveRow_3
+57BD .loadGrooveRow_4
+57E7 .loadGrooveRow_5
+580E .loadBank1EBlock_2
+5838 .cont
+5862 .cont_2
+5864 .synthRenderWaveA
+5877 .cont_3
+5879 .synthRenderWaveB
+5884 .checkGrooveRow_3
+5899 .cont_4
+58A4 .cont_5
+58AF .cont_6
+58B7 .loadBank1EBlock_3
+5AA7 .cont
+5AC3 .cont_2
+5AED .cont_3
+5AF3 .checkArg
+5B62 .step
+5B7D .synthWrapIndex32
+5C55 .cont
+5CF2 .cont_2
+5CF5 .cont_3
+5E82 .index
+5EEB .cont
+5FAA .step
+602E .cont
+60C2 .cont
+60CF .checkArg
+613B .step
+6174 .step
+61AE .checkArg
+61ED .step
+6218 .cont
+6227 .checkArg_2
+626C .step_2
+6323 .index
+6369 .cont
+636A .cont_2
+638C .synthParamAddr
+63B5 .drawString
+63C1 .drawString_2
+63CD .drawString_3
+63D9 .drawString_4
+63E5 .drawString_5
+6443 .drawString
+644F .drawString_2
+645B .drawString_3
+6467 .drawString_4
+647E .drawString_5
+6548 .cont
+654A .loadSynthCursor
+6591 .drawString
+659D .drawString_2
+65A9 .drawString_3
+65D4 .index
+662F .cont
+663E .readSongByte
+666D .drawByte
+669D .drawByte_2
+66BD .readSongByte_2
+66E3 .readSongByte_3
+6739 .readSongByte
+6751 .setVramCursor_2
+676B .readSongByte_2
+67B7 .readSongByte
+67E7 .readSongByte_2
+67FF .setVramCursor_2
+683F .readSongByte
+6919 .step
+694E .readSongByte
+69B0 .readSongByte
+69C9 .readSongByte_2
+69E2 .readSongByte_3
+69FB .readSongByte_4
+6A1E .readSongByte_5
+6A37 .readSongByte_6
+6A5F .readSongByte_7
+6A87 .readSongByte_8
+6AB8 .readSongByte_9
+6AE0 .readSongByte_10
+6B5C .cont
+6B5D .cont_2
+6B70 .cont_3
+6B71 .setStringSrc
+6BB3 .cont_4
+6BB5 .cont_5
+6BEF .cont_6
+6BF0 .drawStringIndexed
+6C03 .checkArg
+6C15 .cont_7
+6C16 .drawStringIndexed_2
+6C29 .drawStringIndexed_3
+6C35 .cont_8
+6C48 .cont_9
+6C49 .drawStringIndexed_4
+6C5C .checkArg_2
+6C6E .cont_10
+6C6F .drawStringIndexed_5
+6C82 .drawStringIndexed_6
+6C8E .checkArg_3
+6C9A .cont_11
+6C9B .drawStringIndexed_7
+6CAE .checkArg_4
+6CC0 .cont_12
+6CC1 .drawStringIndexed_8
+6CD4 .drawStringIndexed_9
+6CE5 .cont_13
+6CEF .cont_14
+6CF5 .setStringSrc_2
+6D28 .cont
+6D33 .cont_2
+6D55 .cont_3
+6D57 .cont_4
+6E80 .index
+6EC8 .index
+6F1E .drawHexByte
+6F51 .index
+6FA3 .drawHexByte
+6FD6 .index
+700C .drawHexByte
+703D .index
+70B1 .shift
+70DD .cont
+70F7 .writeSynthParam
+7106 .shift
+7124 .writeSynthParam
+7131 .cont
+7168 .ret01
+7197 .setDrawStep
+722C .ret01_2
+72AC .checkOverwriteEnd
+72B9 .setSynthCursor_2
+7376 .loadSynthCursor_2
+73FF .writeSynthParam
+740F .writeSynthParam_2
+741F .writeSynthParam_3
+74A7 .synthParamAddr
+74DB .synthParamAddr_2
+7561 .drawSynthParamPair
+7571 .drawSynthParamPair_2
+7581 .drawSynthParamPair_3
+7591 .drawSynthParamPair_4
+75A1 .drawSynthParamPair_5
+75B1 .drawSynthParamPair_6
+75C1 .drawSynthParamPair_7
+75D1 .drawSynthParamPair_8
+75E6 .loadSynthCursor_3
+767B .writeSynthParam_4
+768B .writeSynthParam_5
+770F .synthParamAddr_3
+7740 .synthParamAddr_4
+77C2 .drawSynthParamPair2
+77CE .drawSynthParamPair2_2
+77DA .drawSynthParamPair2_3
+77E6 .drawSynthParamPair2_4
+77F2 .drawSynthParamPair2_5
+77FE .drawSynthParamPair2_6
+780A .drawSynthParamPair2_7
+7816 .drawSynthParamPair2_8
+7827 .loadSynthCursor_4
+78B3 .readSynthParamPair
+78C7 .readSynthParamPair_2
+78DB .readSynthParamPair_3
+78EF .readSynthParamPair_4
+7903 .synthParamAddr_5
+791E .drawHexByte
+793C .synthParamAddr_6
+7957 .drawHexByte_2
+7975 .readSynthParamPair_5
+7989 .readSynthParamPair_6
+799D .readSynthParamPair_7
+79B1 .readSynthParamPair_8
+79CA .loadSynthCursor_5
+7A56 .readSynthParamPair2
+7A66 .readSynthParamPair2_2
+7A76 .readSynthParamPair2_3
+7A86 .readSynthParamPair2_4
+7A96 .synthParamAddr_7
+7AB4 .drawHexByte_3
+7AD2 .synthParamAddr_8
+7AF0 .drawHexByte_4
+7B0E .readSynthParamPair2_5
+7B1E .readSynthParamPair2_6
+7B2E .readSynthParamPair2_7
+7B3E .readSynthParamPair2_8
+7B68 .ret01_3
+7B81 .ret01_4
+7B93 .farCall
+7BB6 .ret01_5
+7BBB .farCall_2
+7BDB .farCall_3
+7BFD .farCall_4
+7C59 .farCall_5
+7C78 .showMessage
+7C9A .index
+7CDA .setSelLeft_2
+7D19 .ret00
+7D1E .showMessage_2
+7D36 .index_2
+7D74 .synthDataAddr_2
+7D85 .cont
+7DB9 .cont

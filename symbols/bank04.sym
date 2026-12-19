@@ -1,0 +1,659 @@
+; --- Phrase-screen clipboard strings (db) ---
+548B TxtPaste04         ; "PASTE"
+55D1 TxtCannotClone             ; "CANNOT CLONE"
+571F TxtClonedTable04   ; "CLONED TABLE"
+7D49 TxtCancelSelect04  ; "CANCEL SELECT"
+50D8 PhraseAttrHighlight ; CGB tile-attribute row (CopyToBgTilemap -> VRAM bank1) highlighting phrase columns; one of a group ($50D8/$50E5/$50F2)
+; ($54E3 all-$01 table -- left unnamed pending RE of its indexing)
+
+; Bank $04 -- Phrase screen. phrase[wPhrase][16] in 4 SRAM columns: notes $A000
+; (bank0), instr $B000 (bank3), fx $A000 (bank2), fx_val $AFF0 (bank2).
+4968 PhraseStepPtr      ; -> $A000 + step (phrase row base pre-selected in SRAM; step<16); phrase-editor cell helper
+4C14 LoadPhraseRow        ; load the 4 phrase columns for phrase[wPhrase] into row buffers
+4CE5 DrawPhraseScreen     ; screen idx 1: draws the phrase note/instr/cmd/val grid
+4000 DrawChainCellFar           ; FarCall bank06 DrawChainCell(wSongCol, row) -- chain info cell on the phrase screen
+5533 CloneInstrAtCursor         ; clone the instrument under the cursor: alloc+CopyInstrBytes; fail -> "CANNOT CLONE"
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+401B DrawPhraseCursorFar        ; FarCall bank1f DrawPhraseCursor
+402C DrawPhraseTile             ; draw one indexed tile/char at the VRAM cursor (DrawStringIndexed wrapper)
+405D PhraseModeTile             ; return tile $78 or $6c depending on mode $c41d
+4071 PhraseReadCmdValCursor     ; read phrase cmd-value at cursor row $c416 (PhraseReadCmdVal, wPhrase)
+4087 PhraseFindNoteFromCursor   ; scan up from row $c416 for first cmd-value <= $40; return it or $ff
+40B2 PhraseResolveCursorNote    ; resolve note+instrument under the cursor (PhraseFindNoteFromCursor; $40=none; select-mode aware)
+4106 SetColInstrument           ; cache the last-used instrument per channel column (wColInstrument+wSongCol; WAV specials)
+418F WritePhraseNote            ; phrase_notes[wPhrase*16+row] = value (row<16, wPhrase!=$ff asserted)
+41F0 WritePhraseInstrument      ; phrase_instruments (song $7000) [phrase*16+row] = instr
+4257 PhraseDrawCursorGlyph      ; pick glyph data ($429e/$42a3 by $c90c) + col $c415, then GetTilemapAddr
+42A8 PhraseInstrEntered         ; after instrument entry: WritePhraseInstrument, update wColInstrument, redraw
+43CD PhraseEditUp               ; A+UP edit on the cursor cell (note: +octave; hex fields: +$10)
+457C PhraseEditDown             ; A+DOWN edit on the cursor cell (-octave / -$10)
+470B PhraseEditRight            ; A+RIGHT edit on the cursor cell (+semitone / +1)
+4811 PhraseEditLeft             ; A+LEFT edit on the cursor cell (-semitone / -1)
+4918 PhraseReadCmdVal      ; read the phrase command-value cell (phrase arg, row arg); bounds-checked
+49C5 WritePhraseNoteRaw         ; phrase-notes write at an explicit song offset ($0000 region)
+4A30 WriteWorkRow               ; write byte n (n<16) of the song work/bookmarks row ($0FF0 = phrase $ff slot)
+4A8F PhraseReadCmdSram          ; read phrase_cmd_val[phrase*16+row] from SRAM ($AFF0, ReadSongByte bank2); bounds-checked
+4AEA PhraseReadNoteSram         ; read phrase_notes[phrase*16+row] from SRAM ($A000, ReadSongByte bank2); bounds-checked
+4B5B PhraseEditPlace            ; plain-A: place/repeat a value into the empty cursor cell
+4C06 DrawEmptyNote              ; draw "---" empty note cell
+4C99 PastePhraseSelectionFar    ; FarCall bank1f PastePhraseSelection
+4CAA PhraseCheckColFD           ; return whether unsigned [$c90d + arg] > $fd (that is, value is $fe/$ff)
+4CC4 DrawNoteCell               ; draw wSampleNoteString (note name) or "OFF"
+510A PhraseCurNoteIsKit         ; find note (PhraseFindNoteFromCursor); return 1 if its instrument type (ReadInstrByte)==2
+5136 PhraseCheckEditContext     ; predicate over mode $c41d / col $c415 / wCursorX / PhraseCurNoteIsKit
+51AE PhraseHandleInput          ; main phrase-screen cursor/edit handler ($c411 mode, wCursorX/Y); large
+5491 CopyInstrBytes             ; copy 16 instrument bytes src->dst (+name/table FarCalls)
+55EB CloneTableAtCursor         ; clone the table referenced by the cmd value under the cursor (FindFreeTable+CopyTableData)
+567D PhraseCursorOnEditCell     ; return 1 if cursor is on the active cmd cell ($c416==$c40e and $c415==wCursorX)
+56BA PhraseCloneTableCmd        ; command action handler incl. cloning a table ("CLONED TABLE" message)
+572C PrelistenCursorRow         ; play the note/instr under the cursor while editing (wPrelisten gate)
+58D9 PhraseCellFlagA       ; phrase-cell predicate OR-ed in PrelistenEditedCell: note<$40 & instrument type==2 (kit) test
+597D PhraseCellFlagB       ; phrase-cell predicate OR-ed in PrelistenEditedCell (inc-row variant)
+5A20 PhraseCellFlagC       ; phrase-cell predicate OR-ed in PrelistenEditedCell (note<$10 / $f0-offset variant)
+5AC7 PhraseCellFlagD       ; phrase-cell predicate OR-ed in PrelistenEditedCell ($30/$10-offset, adjacent-compare variant)
+5B5E PrelistenEditedCell        ; preview the just-edited cell (kit instruments special-cased)
+; --- functions called from bank 0 (this bank paged in) ---
+5BA6 PhraseScreenEdit           ; phrase-screen edit dispatcher: A+dir ops, plain-A place, selection seeding (wSel* from cursor)
+55DE TxtClonedInstr    ; "CLONED INSTR"
+7D57 TxtSelect04       ; "SELECT" (pairs with TxtCancelSelect04)
+
+; --- phrase-screen render/edit tables ---
+50D8 PhraseRowAttrs0    ; 13-byte CGB BG-attribute row for phrase rows (variant 0; picked via PhraseCheckColFD)
+50E5 PhraseRowAttrs1    ; 13-byte CGB BG-attribute row (variant 1)
+50F2 PhraseRowAttrs2    ; 13-byte CGB BG-attribute row (variant 2; $c90c==0 path)
+54E3 PhraseStepOnes     ; constant $01 table read by the four phrase edit handlers (per-index step/enable)
+57D4 DrawInstrName      ; FarCall bank1 CopyInstrName(instr) -> wSampleNoteString, draw the 5-char name
+4C10 TxtNoteEmpty               ; "---"
+4CE1 TxtNoteOff                 ; "OFF"
+
+; --- structural local names (loop heads / common exits) ---
+408C .loop                ; loop head in PhraseFindNoteFromCursor
+40B0 .done                ; common exit of PhraseFindNoteFromCursor
+4104 .done                ; common exit of PhraseResolveCursorNote
+418D .done                ; common exit of SetColInstrument
+41C5 .loop                ; loop head in WritePhraseNote
+4224 .loop                ; loop head in WritePhraseInstrument
+4377 .loop                ; loop head in PhraseInstrEntered
+440A .loop                ; loop head in PhraseEditUp
+4508 .loop2               ; loop head in PhraseEditUp
+4525 .loop3               ; loop head in PhraseEditUp
+4578 .done                ; common exit of PhraseEditUp
+45B9 .loop                ; loop head in PhraseEditDown
+4696 .loop2               ; loop head in PhraseEditDown
+46B8 .loop3               ; loop head in PhraseEditDown
+4707 .done                ; common exit of PhraseEditDown
+4745 .loop                ; loop head in PhraseEditRight
+480D .done                ; common exit of PhraseEditRight
+484B .loop                ; loop head in PhraseEditLeft
+4914 .done                ; common exit of PhraseEditLeft
+493A .loop                ; loop head in PhraseReadCmdVal
+499E .loop                ; loop head in PhraseStepPtr
+4A05 .loop                ; loop head in WritePhraseNoteRaw
+4A64 .loop                ; loop head in WriteWorkRow
+4AC3 .loop                ; loop head in PhraseReadCmdSram
+4B1E .loop                ; loop head in PhraseReadNoteSram
+4B93 .loop                ; loop head in PhraseEditPlace
+4C02 .done                ; common exit of PhraseEditPlace
+4C24 .loop                ; loop head in LoadPhraseRow
+4D34 .loop                ; loop head in DrawPhraseScreen
+4D5C .loop2               ; loop head in DrawPhraseScreen
+4D93 .loop3               ; loop head in DrawPhraseScreen
+4DFC .loop4               ; loop head in DrawPhraseScreen
+4E84 .loop5               ; loop head in DrawPhraseScreen
+51AC .done                ; common exit of PhraseCheckEditContext
+521F .loop                ; loop head in PhraseHandleInput
+5233 .loop2               ; loop head in PhraseHandleInput
+5487 .done                ; common exit of PhraseHandleInput
+5494 .loop                ; loop head in CopyInstrBytes
+55CD .done                ; common exit of CloneInstrAtCursor
+5679 .done                ; common exit of CloneTableAtCursor
+571D .done                ; common exit of PhraseCloneTableCmd
+57BE .done                ; common exit of PrelistenCursorRow
+57F2 .loop                ; loop head in DrawInstrName
+5979 .done                ; common exit of PhraseCellFlagA
+5A1C .done                ; common exit of PhraseCellFlagB
+5AC3 .done                ; common exit of PhraseCellFlagC
+5B5A .done                ; common exit of PhraseCellFlagD
+5BA4 .done                ; common exit of PrelistenEditedCell
+624A .loop                ; loop head in PhraseScreenEdit
+6403 .loop2               ; loop head in PhraseScreenEdit
+669B .loop3               ; loop head in PhraseScreenEdit
+685C .loop4               ; loop head in PhraseScreenEdit
+6B16 .loop5               ; loop head in PhraseScreenEdit
+6BC8 .loop6               ; loop head in PhraseScreenEdit
+6CEC .loop7               ; loop head in PhraseScreenEdit
+6D66 .loop8               ; loop head in PhraseScreenEdit
+6FE5 .loop9               ; loop head in PhraseScreenEdit
+7098 .loop10              ; loop head in PhraseScreenEdit
+71CA .loop11              ; loop head in PhraseScreenEdit
+7244 .loop12              ; loop head in PhraseScreenEdit
+7D45 .done                ; common exit of PhraseScreenEdit
+
+; --- structural local names (loop heads / common exits) ---
+5BE7 .notA                ; wButtons == case in PhraseScreenEdit
+5C3E .notSelRightLeft     ; wButtons == case in PhraseScreenEdit
+5FE6 .notRight            ; wButtons == case in PhraseScreenEdit
+6068 .notLeft             ; wButtons == case in PhraseScreenEdit
+6133 .notUp               ; wButtons == case in PhraseScreenEdit
+61F9 .notDown             ; wButtons == case in PhraseScreenEdit
+664A .notARight           ; wButtons == case in PhraseScreenEdit
+6AC5 .notAUp              ; wButtons == case in PhraseScreenEdit
+6F94 .notALeft            ; wButtons == case in PhraseScreenEdit
+7495 .notADown            ; wButtons == case in PhraseScreenEdit
+74BE .notBRight           ; wButtons == case in PhraseScreenEdit
+74E7 .notBLeft            ; wButtons == case in PhraseScreenEdit
+7561 .notBUp              ; wButtons == case in PhraseScreenEdit
+75CE .notBDown            ; wButtons == case in PhraseScreenEdit
+78B9 .notAB               ; wButtons == case in PhraseScreenEdit
+78D3 .right               ; wButtons == case in PhraseScreenEdit
+79A8 .notSelA             ; wButtons == case in PhraseScreenEdit
+79BF .notSelAB            ; wButtons == case in PhraseScreenEdit
+79E8 .notSelStart         ; wButtons == case in PhraseScreenEdit
+7A27 .notStart            ; wButtons == case in PhraseScreenEdit
+7A5D .notSelLeft          ; wButtons == case in PhraseScreenEdit
+7AD0 .notSelDown          ; wButtons == case in PhraseScreenEdit
+7B06 .notSelUp            ; wButtons == case in PhraseScreenEdit
+7C01 .notSelRight         ; wButtons == case in PhraseScreenEdit
+7C35 .notB                ; wButtons == case in PhraseScreenEdit
+7D43 .notSelB             ; wButtons == case in PhraseScreenEdit
+
+
+
+
+; --- first-action / assert local names ---
+4113 .ok
+41AF .ok
+41BB .okb
+41FE .ok
+4209 .okb
+421B .okc
+43F5 .ok
+4400 .okb
+4519 .phraseModeTile
+45A4 .ok
+45AF .okb
+460B .checkSongCol
+46A7 .phraseModeTile
+4730 .ok
+473B .okb
+479F .phraseModeTile
+47C3 .phraseModeTileb
+4836 .ok
+4841 .okb
+48D9 .phraseModeTile
+4926 .ok
+4931 .okb
+4988 .ok
+4994 .okb
+49E5 .ok
+49F0 .okb
+49FC .okc
+4A50 .ok
+4A5B .okb
+4AAF .ok
+4ABA .okb
+4B0A .ok
+4B15 .okb
+4B7D .ok
+4B89 .okb
+4CF4 .ok
+4F65 .drawStringTile20
+4FBD .drawStringTile20b
+4FC0 .checkGameboyType
+502A .drawStringTile20c
+5088 .checkPhraseCol
+50A6 .checkCursorMode
+50B5 .drawPhraseCursorFar
+5158 .clearSelLeft
+5167 .phraseCurNoteIsKit
+5175 .loadPhraseCol
+51DC .checkSelLeft
+51FE .setSelLeft
+5208 .loadSelTop
+52BA .phraseCurNoteIsKit
+5366 .phraseCurNoteIsKitb
+5443 .incPhraseRow
+546E .loadSelBottom
+56D1 .checkPhraseCol
+56E2 .checkPhraseColb
+5772 .checkPlayMode
+578F .loadLiveMode
+58BB .prelistenCursorRow
+5B6D .phraseReadCmdValCursor
+5BB9 .ok
+5BC6 .okb
+5BF2 .checkCursorMode
+5C94 .loadPhraseRow
+5CE1 .setCursorButtonHold
+5CF2 .loadSelectDigitPal
+5D2D .prelistenEditedCell
+5E20 .checkPhraseCol
+5E67 .phraseReadCmdValCursor
+5E73 .prelistenCursorRow
+5EB2 .incDrawStep
+5F12 .incDrawStepb
+5FA2 .checkButtons
+5FC0 .checkPhraseColb
+5FCD .incPhraseCol
+5FDE .drawPhraseCursorFar
+602A .checkCursorModeb
+604F .decPhraseCol
+6060 .drawPhraseCursorFarb
+609A .decPhraseRow
+6119 .setPhraseRow
+612B .drawPhraseCursorFarc
+6167 .incPhraseRow
+6190 .checkPhraseRow
+61F1 .drawPhraseCursorFard
+6308 .prelistenCursorRowb
+63E4 .prelistenCursorRowc
+648A .loadSongCol
+65D3 .checkSongCol
+675A .prelistenCursorRowd
+683D .prelistenCursorRowe
+68E3 .loadSongColb
+6A23 .checkSongColb
+6A4A .checkSongColc
+6C32 .prelistenCursorRowf
+6D47 .prelistenCursorRowg
+6DE0 .loadSongColc
+7102 .prelistenCursorRowh
+7225 .prelistenCursorRowi
+72BD .loadSongCold
+73F4 .checkSongCold
+7411 .checkSongCole
+7546 .drawPhraseScreen
+754C .checkAPressEnabled
+758E .loadChainRow
+75E4 .setAPressEnabled
+7630 .setSelLeft
+76D9 .phraseReadCmdValCursorb
+77C0 .setSelLeftb
+7813 .setSelLeftc
+78B1 .drawPhraseScreenb
+78D8 .checkClipboardType
+7964 .clearSelLeft
+7973 .checkSelLeft
+7981 .checkSelLeftb
+7B1C .phraseFindNoteFromCursor
+7B5B .loadInstrument
+7CA0 .setSelTop
+7CE0 .setSelLeftd
+7CF7 .setSelectHeld
+
+
+; --- full local naming (block signature) ---
+4051 .cont
+4053 .drawStringIndexed
+406C .cont
+406E .cont_2
+40AA .step
+40AE .cont
+4142 .cont
+4143 .setDefaultNotes
+416B .cont_2
+416C .setDefaultNotes_2
+4170 .loadSongCol
+41CA .step
+4229 .index
+4272 .cont
+4277 .loadPhraseCol
+42ED .loadSongCol
+4339 .loadPhraseRow
+4348 .cont
+434F .setColInstrument
+439B .cont_2
+43A6 .farCall
+43C6 .cont_3
+440F .step
+443E .cont
+443F .checkArg
+44AC .cont_2
+44B3 .cont_3
+44BA .cont_4
+44C1 .cont_5
+44C5 .checkCursorMode
+44D8 .loadSongCol
+44F2 .checkCursorMode_2
+4538 .cont_6
+4543 .phraseResolveCursorNote
+456E .drawChainCellFar
+45BE .step
+45F1 .loadSongCol
+4618 .cont
+4619 .cont_2
+462F .cont_3
+4632 .cont_4
+4665 .cont_5
+466C .cont_6
+4673 .cont_7
+467A .cont_8
+467E .checkCursorMode
+46B3 .add16
+46C5 .cont_9
+46D0 .phraseResolveCursorNote
+46FD .drawChainCellFar
+474A .step
+4784 .loadSongCol
+47BD .phraseModeTile_2
+47D4 .cont
+47D8 .phraseResolveCursorNote
+4803 .drawChainCellFar
+4850 .step
+488C .loadSongCol
+48A6 .checkArg
+48C3 .cont
+48C6 .phraseModeTile_2
+48DF .phraseResolveCursorNote
+490A .drawChainCellFar
+493F .index
+49A3 .step
+4A0A .step
+4A69 .step
+4AC8 .step
+4B23 .step
+4B56 .cont
+4B98 .step
+4BD1 .phraseResolveCursorNote
+4BE0 .loadSongCol
+4C2C .step
+4CD4 .cont
+4CD9 .drawString
+4D61 .step
+4D85 .cont
+4D8B .checkArg
+4DB2 .cont_2
+4DB3 .checkArg_2
+4DC5 .cont_3
+4DDA .index
+4DEC .cont_4
+4E01 .step_2
+4E33 .cont_5
+4E45 .cont_6
+4E8C .step_3
+4EE5 .cont_7
+4F00 .cont_8
+4F55 .readKitSampleName
+4F6B .checkDefaultNotes
+4F7C .cont_9
+4FA6 .index_2
+4FE6 .cont_10
+4FE9 .cont_11
+4FEC .cont_12
+4FEF .setrVBK
+500C .checkArg_3
+5020 .drawHexByte
+5082 .checkPhraseCol_2
+50B8 .farCall
+5103 .step
+5128 .cont
+512C .cont_2
+512D .cont_3
+5131 .cont_4
+5133 .cont_5
+5145 .loadPhraseCol_2
+518A .cont
+518B .cont_2
+5190 .getScreenScratchCell2
+51A9 .cont_3
+51AA .cont_4
+51ED .cont
+51F4 .cont_2
+51FB .setSelLeft_2
+527A .cont_3
+52E2 .cont_4
+52E3 .cont_5
+5323 .cont_6
+534A .cont_7
+534B .checkArg
+535E .cont_8
+535F .phraseCurNoteIsKit_2
+538C .loadPhraseRow
+539F .getScreenScratchCell2
+53C7 .getScreenScratchCell2_2
+53F0 .getScreenScratchCell2_3
+5416 .cont_9
+5439 .incPhraseRow_2
+5453 .cont_10
+5459 .setSelLeft_3
+54BB .cont
+557F .farCallByte
+5597 .copyInstrBytes
+5627 .cont
+562F .farCallByte
+5643 .cont_2
+568C .cont
+568D .checkPhraseCol
+56A3 .cont_2
+56A4 .cont_3
+56B2 .cont_4
+56B6 .cont_5
+56CC .ret00
+5716 .ret01
+571B .cont
+5741 .loadPhraseRow
+57B0 .farCall
+5816 .cont
+5821 .farCall
+58FF .readInstrByte
+591C .cont
+591D .cont_2
+5923 .cont_3
+5929 .cont_4
+592F .readInstrByte_2
+5946 .cont_5
+5947 .cont_6
+5957 .cont_7
+5958 .cont_8
+59A0 .readInstrByte
+59BD .cont
+59BE .cont_2
+59C5 .cont_3
+59C7 .readInstrByte_2
+59E4 .cont_4
+59E5 .cont_5
+59F3 .cont_6
+59F4 .cont_7
+5A04 .cont_8
+5A08 .drawInstrName
+5A46 .ret00
+5A4B .readInstrByte
+5A68 .cont
+5A69 .cont_2
+5A73 .cont_3
+5A79 .readInstrByte_2
+5A90 .cont_4
+5A91 .cont_5
+5AA1 .cont_6
+5AA2 .cont_7
+5AE7 .readInstrByte
+5AFE .cont
+5AFF .cont_2
+5B22 .cont_3
+5B23 .cont_4
+5B31 .cont_5
+5B32 .cont_6
+5B42 .cont_7
+5B46 .drawInstrName
+5B7F .ret00
+5B8A .readInstrByte
+5BA1 .cont
+5BA2 .cont_2
+5BE8 .setDrawStep
+5BFF .cont
+5C00 .checkButtons_2
+5C79 .cont_2
+5C82 .cont_3
+5C88 .cont_4
+5CAF .setPhraseCol
+5CC0 .loadPhraseRow_2
+5D4D .loadPhraseRow_3
+5D95 .loadPhraseRow_4
+5DA9 .loadSongCol_2
+5DC6 .loadSongCol_3
+5DEF .loadPhraseRow_5
+5E03 .loadSongCol_4
+5E14 .checkPhraseCol_2
+5E54 .phraseInstrEntered
+5E7C .loadPhraseRow_6
+5ECF .loadPhraseRow_7
+5F6E .loadPhraseRow_8
+5F93 .drawPhraseScreen_2
+5F9D .ret01
+5FE1 .ret01_2
+5FFF .ret01_3
+6004 .loadPhraseRow_9
+6025 .ret01_4
+6037 .cont_5
+6038 .cont_6
+6063 .ret01_5
+6085 .cont_7
+60C3 .loadPhraseRow_10
+610C .setPhrase
+611E .pastePhraseSelectionFar
+612E .ret01_6
+6152 .cont_8
+61E4 .pastePhraseSelectionFar_2
+61F4 .ret01_7
+6235 .setPhraseRow_2
+6243 .cont_9
+6297 .phraseStepPtr
+62B8 .cont_10
+630E .phraseCheckColFD
+6371 .phraseEditRight
+637E .phraseStepPtr_2
+639F .cont_11
+63EA .phraseCellFlagB
+6447 .cont_12
+6482 .loadSongCol_5
+64DF .cont_13
+6509 .cont_14
+652C .loadPhrase
+6561 .loadPhrase_2
+65AE .add16
+65BD .checkArg
+65CC .checkSongCol_2
+65E4 .cont_15
+65EA .checkArg_2
+65F7 .cont_16
+65FA .loadPhrase_3
+6631 .cont_17
+663B .drawPhraseScreen_3
+6645 .ret01_8
+6686 .setPhraseRow_3
+6694 .cont_18
+66E8 .phraseStepPtr_3
+670A .cont_19
+6760 .phraseCheckColFD_2
+67A3 .cont_20
+67C9 .phraseEditUp
+67D6 .phraseStepPtr_4
+67F8 .cont_21
+6843 .phraseCellFlagD
+68A0 .cont_22
+68DB .loadSongCol_6
+693A .cont_23
+6964 .cont_24
+6987 .loadPhrase_4
+69BC .loadPhrase_5
+6A11 .cont_25
+6A35 .checkArg_3
+6A43 .checkSongCol_3
+6A58 .cont_26
+6A5A .cont_27
+6A62 .checkArg_4
+6A6F .cont_28
+6A75 .loadPhrase_6
+6AAC .cont_29
+6AB6 .drawPhraseScreen_4
+6AC0 .ret01_9
+6B01 .setPhraseRow_4
+6B0F .cont_30
+6B63 .phraseStepPtr_5
+6B88 .cont_31
+6B8C .cont_32
+6C1E .loadSongCol_7
+6C38 .phraseCheckColFD_3
+6C98 .phraseEditLeft
+6CA5 .phraseStepPtr_6
+6CC8 .cont_33
+6CCC .cont_34
+6D20 .cont_35
+6D4D .phraseCellFlagA
+6DA6 .cont_36
+6E51 .cont_37
+6E74 .loadPhrase_7
+6EA9 .loadPhrase_8
+6EF6 .cont_38
+6F01 .checkSongCol_4
+6F11 .cont_39
+6F17 .checkArg_5
+6F24 .cont_40
+6F26 .cont_41
+6F2C .cont_42
+6F3A .cont_43
+6F41 .cont_44
+6F44 .loadPhrase_9
+6F7B .cont_45
+6F85 .drawPhraseScreen_5
+6F8F .ret01_10
+6FD0 .setPhraseRow_5
+6FDE .cont_46
+7032 .phraseStepPtr_7
+7058 .cont_47
+705C .cont_48
+70EE .loadSongCol_8
+7108 .phraseCheckColFD_4
+714C .cont_49
+7150 .cont_50
+7174 .phraseEditDown
+7181 .phraseStepPtr_8
+71A6 .cont_51
+71AA .cont_52
+71FE .cont_53
+722B .phraseCellFlagC
+7284 .cont_54
+732E .cont_55
+7351 .loadPhrase_10
+7386 .loadPhrase_11
+73DB .cont_56
+73ED .checkSongCol_5
+7406 .checkSongCol_6
+741F .cont_57
+7421 .cont_58
+7429 .checkArg_6
+7438 .cont_59
+743F .cont_60
+7445 .loadPhrase_12
+747C .cont_61
+7486 .drawPhraseScreen_6
+7490 .ret01_11
+755C .ret01_12
+75C9 .ret01_13
+7651 .loadSongCol_9
+766B .loadPhraseRow_11
+773F .loadPhraseRow_12
+777D .loadSongCol_10
+7796 .loadPhraseRow_13
+785F .loadPhraseRow_14
+78E5 .cont_62
+78E6 .checkClipboardType_2
+78FB .setSelectHeld_2
+7915 .cont_63
+792E .checkPhraseCol_3
+798F .farCall
+79D5 .farCall_2
+7A01 .checkSelectPal
+7A0F .ret01_14
+7A14 .farCall_3
+7A3D .farCall_4
+7A73 .loadPhraseCol
+7AB0 .farCall_5
+7AE6 .farCall_6
+7B62 .loadPhraseCol_2
+7BE1 .farCall_7
+7C1E .farCallArg
+7C4B .checkClipboardType_3
+7CB7 .cont_64
+7D13 .farCall_8

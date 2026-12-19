@@ -1,0 +1,685 @@
+; Bank $1F -- instrument-editor helpers (called by bank $03) + Phrase screen update
+; Per-instrument-type parameter draw handlers, dispatched by DrawInstrumentScreen
+; ($03:$4F45) on the instrument's type (0=PULSE 1=WAVE 2=KIT 3=NOISE).
+
+; --- data tables + strings (db; instrument-editor + word/phrase helpers) ---
+4236 TxtDashTemplate    ; "/--/--" (value display template)
+491A DefaultWaveFrameB1F        ; default wave frame (16 bytes; MarkPhraseDataUsed compares phrase rows against it)
+4A02 DefaultInstrument       ; 16-byte default instrument template
+4ACE TxtOutOfMemory1F     ; "OUT OF MEMORY. CLEAN SONG DATA IN PROJECT SCREEN"
+4C11 TxtOutOfTables     ; "OUT OF TABLES!"
+61FF DefaultSynthParams  ; [16] default softsynth params, memcpy'd into synth_params ($3EB2) by $61E1
+637D TxtDeDupe          ; "DE-DUPE..."
+644D TxtDeDupe2         ; "DE-DUPE..." (second instance)
+723F TxtTypeSpeech      ; "TYPE   SPEECH" (instrument-type field)
+77F5 TxtCopiedWord      ; "COPIED WORD"
+423D DrawPulseInstr     ; draw PULSE instrument params (type 0)
+474E DrawWaveInstr      ; draw WAVE instrument params (type 1)
+44DD DrawKitInstr       ; draw KIT instrument params (type 2)
+4399 DrawNoiseInstr     ; draw NOISE instrument params (type 3)
+; --- instrument-screen display strings ---------------------------------------
+408D StepRateStr       ; "STEP" (instrument cmd/table rate when byte5 bit3 set)
+4092 TickRateStr       ; "TICK" (instrument cmd/table rate when byte5 bit3 clear)
+44A3 LenUnlimStr       ; "UNLIM" (shown when sound-length byte3 bit6 = 0)
+44AD NoiseSafeStr      ; "SAFE" (noise S command, nonzero)
+44B2 NoiseFreeStr      ; "FREE" (noise S command, 0)
+648F PhraseScreenUpdate ; per-frame visual update (screen idx 1 = Phrase)
+4000 GetInstrType1F                           ; read instrument byte 0 = type (0=PULSE 1=WAVE 2=KIT 3=NOISE)
+4157 GetInstrEnv1F                             ; read instrument byte 1 = envelope/volume
+4169 GetInstrByte1F9                         ; read instrument byte 9 (kit row gate: 0 -> dashes)
+5091 IsPhraseUsedFar            ; FarCall bank01 IsPhraseUsed
+5413 MarkChainPhrasesUsed       ; mark all phrases of chain arg used (rows<16, $ff skipped)
+5461 IsChainUsedFar             ; FarCall bank01 IsChainUsed
+7097 RedrawScreenFar1F          ; FarCall home RedrawScreen ($24dd) with bank 4 arg
+4085 GetInstrTable1F                         ; read instrument byte 6 = table (bits0-4) + enable (bit5)
+
+; --- context-based names (callee-derived role; Func/Proc = purpose TBD) ---
+409C GetInstrTable1F2                       ; read instrument byte 6 = table (bits0-4) + enable (bit5)
+40CA GetInstrFlags1F5                       ; read instrument byte 5 flags (bit3 = table STEP/AUTOMATE mode, vibrato bits)
+411F DrawTableFlag              ; draw the instr TABLE on/off state glyph (field 5) with palettes
+418A GetInstrEnv1F2                           ; read instrument byte 1 = envelope/volume
+44B7 DrawKitNameCell            ; kit number (hex) + 6-char kit name (ReadKitName)
+48C5 WriteChainPhrase           ; chains[chain*16+row] = phrase (song $2080 region)
+492A ClaimInstrSlot             ; read+mark the instr-alloc entry (song $2040); returns prior state
+4B00 InstrHReadTableRow         ; read a 16-byte row from SRAM (ReadSongBytes) -> $c46d, then scan it
+4B45 IsTableFree                ; e=1 if table n has no data in its env/cmd rows (used by FindFreeTable)
+4CCD MarkInstrUsed              ; set the instr-alloc entry for instrument arg (<$40)
+4F04 InstrHMarkTableUsed        ; if arg<$20, set $c47d[arg]=1 (mark table used)
+4F1C InstrHGetTableUsed         ; return $c47d[arg] (table-used flag)
+4F2E InstrHReadPhraseRef        ; read SRAM byte at $A040+arg (ReadSongByte bank1)
+4F49 ComparePhraseToWork        ; compare phrase rows against the $0FF0 work row (dedupe comparator)
+4FC5 ReadTableRowCmds           ; gather one table row's cmd1/val1/cmd2 bytes ($3680/$3880/$3A80 regions)
+50A8 InstrHScanUsedPhrases      ; for each phrase 0..255 used (IsPhraseUsedFar), process via ComparePhraseToWork
+50CC InstrHCountUsedTables      ; count nonzero entries in used-table map $c47d[0..$1f]
+50F6 InstrHProcessUsedTables    ; count tables (50CC) then run ReadTableRowCmds per used
+513D InstrHMarkInstrTable       ; read instr field6; if bit5 set, mark its table used (InstrHMarkTableUsed)
+515F InstrHScanInstrTables      ; for each instrument 0..63 used, mark its table (InstrHReadPhraseRef/513D)
+5183 ClearTableRow              ; zero 16 bytes of one table column region (row arg <$10)
+51B9 ClearTable                 ; wipe table n (<$20) across all five column regions ($3480..$3C80)
+526B InstrHCollectUsedTables    ; gather used-table indices + pointers from map $c47d
+52B3 BuildUsedTablesMap         ; rebuild the used-tables map ($c47d, 32 slots): scan instrs, phrases, tables
+52DA RemapSeqChains             ; walk the 4 sequence columns remapping chain refs (CleanSongData step)
+5478 InstrHScanUsedChains       ; for each chain 0..127 used (IsChainUsedFar), process (MarkChainPhrasesUsed)
+549C FindDupPhrase              ; scan phrase-note rows ($0000) for a duplicate of the candidate
+5644 FindDupChain               ; scan chain rows ($2080) for a duplicate
+573C FindDupTable               ; scan table rows ($3680) for a duplicate
+5996 RemapPhraseRefs            ; walk all chains ($2080..) replacing dup phrase refs with the canonical one
+5A12 RemapTableRefs             ; walk instruments/table-env ($3290..) replacing dup table refs
+5A8E RemapCmdTableRefs          ; walk phrase/table cmd values replacing dup table refs (A command)
+5BDE DrawFreedPhrases           ; count freed phrases (IsPhraseUsedFar) + draw the DE-DUPE counter ($c9c8)
+5C78 DrawFreedChains            ; count freed chains (IsChainUsedFar) + draw the DE-DUPE counter ($c9ca)
+5D18 DrawFreedTables            ; count free tables (IsTableFree) + draw the DE-DUPE counter
+5DC9 InstrHCountUsedPhrases     ; count used phrases 0..255 (IsPhraseUsedFar)
+5DF3 InstrHCountUsedChains      ; count used chains 0..127 (IsChainUsedFar)
+5E1D RebuildPhraseAllocMap      ; clear the phrase-alloc bitmap ($3E82, 32B) + rescan via used chains
+5F20 MarkPhraseDataUsed         ; per-phrase used-scan helper (reads rows, dispatch table $491a)
+5F85 InstrHScanChainPhrases     ; scan the 16 phrase slots of a chain (arg*16) for usage
+5FC2 InstrHScanAllChainPhr      ; for 16 chains, scan their phrases (InstrHScanChainPhrases)
+5FEC InstrHScanPhraseCmds       ; scan phrase command bytes from SRAM ($A0xx) for references
+6074 InstrHScanTableCmds        ; scan table command columns from SRAM ($B680/$BA80) for references
+614C InstrHAnyCmdRef            ; return 1 if InstrHScanPhraseCmds or InstrHScanTableCmds found a reference
+6163 InstrHPhraseAddr           ; compute SRAM phrase address (arg*16 + base)
+619E InstrHScanChainRows        ; scan 16 rows of a chain (arg*16)
+61C4 InstrHSongAddr             ; compute SRAM song-area address (arg*16 + $B2xx)
+620F InstrHScanTableRows        ; scan 16 table rows from a pointer
+62BD TableIsReferenced          ; e=1 if table n is referenced by any instrument or A command (CleanInstrData)
+6B3B DrawPhraseCellValue        ; draw the cell under the phrase cursor ($fe/$ff specials, $c90c state)
+6CA2 InstrHReadCursorCell       ; read cell via ROM table $64E1 + cursor offsets (args sp+7/sp+8)
+6EFE InstrHReadCursorCellAt     ; read cell at cursor $c415/$c416 (InstrHReadCursorCell)
+6F14 DrawChanStatus            ; draw channel status cell at (16, ch+6) from wChanModFlag[ch]
+70A8 InstrHGetParamPlus4        ; return $c429 + 4
+70B6 InstrHDrawParamField       ; draw a field from $c429 (parity-based) via InstrHGetParamPlus4
+70DF DrawInstrParamField        ; draw an instrument parameter text field (InstrHGetParamPlus4 + DrawTextField)
+; --- functions called from bank 0 (this bank paged in) ---
+4A26 InitRemapTable             ; fill $c9b8..+16 with identity 0..15 (remap table for clone/dedupe)
+7801 TxtCutWord        ; "CUT WORD"
+780A TxtPastedWord     ; "PASTED WORD"
+
+; --- allocation / clean / phrase-screen helpers (FarCall targets) ---
+4A65 AllocNextFreeInstr         ; scan instr-alloc table (song $2040) for a free slot, place into phrase (bank04 $41f0); full -> OOM msg, e=$40
+4BD9 FindFreeTable              ; first unused table 0-$1f; none -> ShowMessage(TxtOutOfTables), e=$ff
+4C20 IsSongChainUsed            ; test chain-alloc bit for the chain under the song cursor col ($c44f+wSongCol; $80+ -> 0)
+62DD CleanSongData              ; project CLEAN: de-dupe chains+phrases, DE-DUPE/FREEING progress panel
+63B1 CleanInstrData             ; project CLEAN: de-dupe instruments/tables, DE-DUPE/FREEING progress panel
+64FF CanEnterSongCol            ; e=1 if song column (arg<4) can take the cursor (channel active/enterable)
+6656 HasEnterableColRight       ; e=1 if any song column right of wSongCol is enterable (phrase-screen '>' arrow)
+6677 HasEnterableColLeft        ; e=1 if any song column left of wSongCol is enterable ('<' arrow)
+6C1E DrawPhraseCursor           ; draw the phrase cursor cell: DrawPhraseCellValue(wPhraseCol, wPhraseRow) via PhraseColLayout
+6D58 PastePhraseSelection       ; wClipboardType==1: normalize sel rect vs cursor, write clipboard cells into the phrase
+7072 DrawAllChanStatus          ; draw the 4 channel status cells (DrawChanStatus 0-3)
+7108 DrawSpeechInstrScreen      ; instrument screen for SPEECH type: "TYPE   SPEECH" + word list (pseudo-screen $0b)
+724D WordScreenInput            ; word/speech editor input dispatch (wButtons); edits words at song $3DD0 ($bdd0)
+; --- data ---
+4ACE TxtOutOfMemInstr           ; "OUT OF MEMORY. CLEAN INSTR DATA IN PROJECT SCREEN!"
+64E1 PhraseColLayout            ; per-phrase-column draw metrics (x pos / width / flags), 6 rows x 5 cols
+637D TxtDedupe                  ; "DE-DUPE..."
+6388 TxtFreeing                 ; "FREEING:"
+6391 TxtChainsFill              ; "CHAINS...."
+639C TxtPctD                    ; "%d"
+639F TxtPhrasesFill             ; "PHRASES..."
+63AA TxtPctD2                   ; "%d"
+63AD TxtOk2                     ; "OK!"
+644D TxtDedupe2                 ; "DE-DUPE..."
+6458 TxtFreeing2                ; "FREEING:"
+6461 TxtInstrsFill              ; "INSTRS...."
+646C TxtPctD3                   ; "%d"
+646F TxtTablesFill              ; "TABLES...."
+723F TxtTypeSpeech              ; "TYPE   SPEECH"
+6698 CutCopyPhraseSelection ; arg!=0 -> "CUT" (copy+clear) else "COPY": phrase selection -> clipboard (clipType 1)
+6B32 TxtCut1F           ; "CUT"
+6B36 TxtCopy1F          ; "COPY"
+6C34 DrawWordRow        ; draw the 3 allophone chars of word row (arg-1); 0 -> spaces
+647A TxtPctD4                   ; "%d"
+647D TxtSynthsFill              ; "SYNTHS...."
+6488 TxtPctD5                   ; "%d"
+648B TxtOk3                     ; "OK!"
+
+; --- structural local names (loop heads / common exits) ---
+40C5 .done                ; common exit of GetInstrTable1F2
+4111 .done                ; common exit of GetInstrFlags1F5
+4168 .done                ; common exit of GetInstrEnv1F
+4234 .done                ; common exit of GetInstrEnv1F2
+43B7 .done                ; common exit of DrawNoiseInstr
+48E7 .loop                ; loop head in WriteChainPhrase
+4A2B .loop                ; loop head in InitRemapTable
+4A6C .loop                ; loop head in AllocNextFreeInstr
+4ACA .done                ; common exit of AllocNextFreeInstr
+4B19 .loop                ; loop head in InstrHReadTableRow
+4B43 .done                ; common exit of InstrHReadTableRow
+4B4C .loop                ; loop head in IsTableFree
+4BD5 .done                ; common exit of IsTableFree
+4BDE .loop                ; loop head in FindFreeTable
+4C0D .done                ; common exit of FindFreeTable
+4C42 .loop                ; loop head in IsSongChainUsed
+4C72 .loop2               ; loop head in IsSongChainUsed
+4CC9 .done                ; common exit of IsSongChainUsed
+4CE0 .loop                ; loop head in MarkInstrUsed
+4D23 .loop2               ; loop head in MarkInstrUsed
+4D2E .loop3               ; loop head in MarkInstrUsed
+4DEC .loop4               ; loop head in MarkInstrUsed
+4E45 .loop5               ; loop head in MarkInstrUsed
+4EA8 .loop6               ; loop head in MarkInstrUsed
+4F1A .done                ; common exit of InstrHMarkTableUsed
+4F55 .loop                ; loop head in ComparePhraseToWork
+4F75 .loop2               ; loop head in ComparePhraseToWork
+4FC1 .done                ; common exit of ComparePhraseToWork
+4FD1 .loop                ; loop head in ReadTableRowCmds
+5005 .loop2               ; loop head in ReadTableRowCmds
+508D .done                ; common exit of ReadTableRowCmds
+50AB .loop                ; loop head in InstrHScanUsedPhrases
+50CA .done                ; common exit of InstrHScanUsedPhrases
+50D5 .loop                ; loop head in InstrHCountUsedTables
+5101 .loop                ; loop head in InstrHProcessUsedTables
+515D .done                ; common exit of InstrHMarkInstrTable
+5162 .loop                ; loop head in InstrHScanInstrTables
+5181 .done                ; common exit of InstrHScanInstrTables
+518A .loop                ; loop head in ClearTableRow
+51B5 .done                ; common exit of ClearTableRow
+51C5 .loop                ; loop head in ClearTable
+5274 .loop                ; loop head in InstrHCollectUsedTables
+52CB .loop                ; loop head in BuildUsedTablesMap
+52E9 .loop                ; loop head in RemapSeqChains
+530E .loop2               ; loop head in RemapSeqChains
+531B .loop3               ; loop head in RemapSeqChains
+538D .loop4               ; loop head in RemapSeqChains
+53AF .loop5               ; loop head in RemapSeqChains
+541A .loop                ; loop head in MarkChainPhrasesUsed
+545D .done                ; common exit of MarkChainPhrasesUsed
+547B .loop                ; loop head in InstrHScanUsedChains
+549A .done                ; common exit of InstrHScanUsedChains
+54B9 .loop                ; loop head in FindDupPhrase
+54C8 .loop2               ; loop head in FindDupPhrase
+5506 .loop3               ; loop head in FindDupPhrase
+5561 .loop4               ; loop head in FindDupPhrase
+55B6 .loop5               ; loop head in FindDupPhrase
+560C .loop6               ; loop head in FindDupPhrase
+5640 .done                ; common exit of FindDupPhrase
+5661 .loop                ; loop head in FindDupChain
+5670 .loop2               ; loop head in FindDupChain
+56AE .loop3               ; loop head in FindDupChain
+5704 .loop4               ; loop head in FindDupChain
+5738 .done                ; common exit of FindDupChain
+5753 .loop                ; loop head in FindDupTable
+5762 .loop2               ; loop head in FindDupTable
+57A6 .loop3               ; loop head in FindDupTable
+57FC .loop4               ; loop head in FindDupTable
+5852 .loop5               ; loop head in FindDupTable
+58A8 .loop6               ; loop head in FindDupTable
+5903 .loop7               ; loop head in FindDupTable
+595E .loop8               ; loop head in FindDupTable
+5992 .done                ; common exit of FindDupTable
+59A7 .loop                ; loop head in RemapPhraseRefs
+59DF .loop2               ; loop head in RemapPhraseRefs
+5A23 .loop                ; loop head in RemapTableRefs
+5A5B .loop2               ; loop head in RemapTableRefs
+5AAA .loop                ; loop head in RemapCmdTableRefs
+5AF9 .loop2               ; loop head in RemapCmdTableRefs
+5B4D .loop3               ; loop head in RemapCmdTableRefs
+5BA6 .loop4               ; loop head in RemapCmdTableRefs
+5BDA .done                ; common exit of RemapCmdTableRefs
+5BE5 .loop                ; loop head in DrawFreedPhrases
+5C13 .loop2               ; loop head in DrawFreedPhrases
+5C7F .loop                ; loop head in DrawFreedChains
+5CAD .loop2               ; loop head in DrawFreedChains
+5D1F .loop                ; loop head in DrawFreedTables
+5D55 .loop2               ; loop head in DrawFreedTables
+5DD2 .loop                ; loop head in InstrHCountUsedPhrases
+5DFC .loop                ; loop head in InstrHCountUsedChains
+5E49 .loop                ; loop head in RebuildPhraseAllocMap
+5E6A .loop2               ; loop head in RebuildPhraseAllocMap
+5F1C .done                ; common exit of RebuildPhraseAllocMap
+5F2C .loop                ; loop head in MarkPhraseDataUsed
+5F42 .loop2               ; loop head in MarkPhraseDataUsed
+5F81 .done                ; common exit of MarkPhraseDataUsed
+5F9A .loop                ; loop head in InstrHScanChainPhrases
+5FBE .done                ; common exit of InstrHScanChainPhrases
+5FCB .loop                ; loop head in InstrHScanAllChainPhr
+5FFA .loop                ; loop head in InstrHScanPhraseCmds
+6006 .loop2               ; loop head in InstrHScanPhraseCmds
+6070 .done                ; common exit of InstrHScanPhraseCmds
+6089 .loop                ; loop head in InstrHScanTableCmds
+6094 .loop2               ; loop head in InstrHScanTableCmds
+6148 .done                ; common exit of InstrHScanTableCmds
+616D .loop                ; loop head in InstrHPhraseAddr
+61AF .loop                ; loop head in InstrHScanChainRows
+61C2 .done                ; common exit of InstrHScanChainRows
+61CE .loop                ; loop head in InstrHSongAddr
+621F .loop                ; loop head in InstrHScanTableRows
+623D .loop2               ; loop head in InstrHScanTableRows
+6284 .loop3               ; loop head in InstrHScanTableRows
+62B9 .done                ; common exit of InstrHScanTableRows
+62DB .done                ; common exit of TableIsReferenced
+64DF .done                ; common exit of PhraseScreenUpdate
+65D5 .loop                ; loop head in CanEnterSongCol
+6652 .done                ; common exit of CanEnterSongCol
+665E .loop                ; loop head in HasEnterableColRight
+6675 .done                ; common exit of HasEnterableColRight
+667F .loop                ; loop head in HasEnterableColLeft
+6696 .done                ; common exit of HasEnterableColLeft
+673E .loop                ; loop head in CutCopyPhraseSelection
+675E .loop2               ; loop head in CutCopyPhraseSelection
+6B2E .done                ; common exit of CutCopyPhraseSelection
+6C1A .done                ; common exit of DrawPhraseCellValue
+6C5D .loop                ; loop head in DrawWordRow
+6C9A .done                ; common exit of DrawWordRow
+6D54 .done                ; common exit of InstrHReadCursorCell
+6E0D .loop                ; loop head in PastePhraseSelection
+6E4F .loop2               ; loop head in PastePhraseSelection
+6EBF .loop3               ; loop head in PastePhraseSelection
+6ECD .loop4               ; loop head in PastePhraseSelection
+6EFA .done                ; common exit of PastePhraseSelection
+7054 .done                ; common exit of DrawChanStatus
+7163 .loop                ; loop head in DrawSpeechInstrScreen
+71A1 .loop2               ; loop head in DrawSpeechInstrScreen
+71FA .loop3               ; loop head in DrawSpeechInstrScreen
+744D .loop                ; loop head in WordScreenInput
+746B .loop2               ; loop head in WordScreenInput
+7525 .loop3               ; loop head in WordScreenInput
+764B .loop4               ; loop head in WordScreenInput
+7669 .loop5               ; loop head in WordScreenInput
+7729 .loop6               ; loop head in WordScreenInput
+77F1 .done                ; common exit of WordScreenInput
+
+; --- structural local names (loop heads / common exits) ---
+729D .a                   ; wButtons == case in WordScreenInput
+7356 .up                  ; wButtons == case in WordScreenInput
+7372 .down                ; wButtons == case in WordScreenInput
+738F .selDown             ; wButtons == case in WordScreenInput
+73AC .selUp               ; wButtons == case in WordScreenInput
+73C9 .selRight            ; wButtons == case in WordScreenInput
+73E6 .selLeft             ; wButtons == case in WordScreenInput
+7403 .aB                  ; wButtons == case in WordScreenInput
+7425 .notSelB             ; wButtons == case in WordScreenInput
+74A0 .notAB               ; wButtons == case in WordScreenInput
+760A .notAB2              ; wButtons == case in WordScreenInput
+760F .selA                ; wButtons == case in WordScreenInput
+778D .bLeft               ; wButtons == case in WordScreenInput
+779F .bDown               ; wButtons == case in WordScreenInput
+77B1 .selStart            ; wButtons == case in WordScreenInput
+77CC .start               ; wButtons == case in WordScreenInput
+
+
+
+
+; --- first-action / assert local names ---
+4027 .setVramCursor
+4032 .setVramCursorb
+403D .setVramCursorc
+4048 .setVramCursord
+42C8 .setVramCursor
+4388 .getInstrTable1F2
+4403 .setVramCursor
+449C .getInstrTable1F2
+46FD .setVramCursor
+4737 .getInstrTable1F2
+48BE .getInstrTable1F2
+48D3 .ok
+48DE .okb
+4938 .ok
+4C9D .ok
+5120 .instrHCountUsedTables
+51D8 .ok
+5379 .incSongCol
+5C66 .setVramCursor
+5D00 .setVramCursor
+5DB1 .setVramCursor
+62D0 .instrHScanTableRows
+649C .checkPlayMode
+650D .ok
+658A .loadSongRow
+65A8 .loadChainRow
+6615 .instrHReadCursorCellAt
+6706 .checkSelRight
+6714 .checkSelRightb
+672F .incSelRight
+683E .checkSelRightc
+6AF4 .checkSelRightd
+6B5B .ok
+6B8D .checkGameboyType
+6BCF .checkGameboyTypeb
+6CD7 .loadPhraseRow
+6CE5 .ok
+6D84 .loadSelLeft
+6D94 .clearSelTop
+6DB3 .loadSelTop
+702C .checkGameboyType
+70EF .instrHGetParamPlus4
+7238 .drawInstrParamField
+7363 .instrHDrawParamField
+7380 .instrHDrawParamFieldb
+7410 .checkButtons
+742E .setClipboardType
+755A .checkButtonsb
+761C .checkClipboardType
+767F .ok
+76BB .okb
+773F .okc
+777F .drawStringTile20
+
+
+; --- full local naming (block signature) ---
+4050 .readCurInstrByte
+4078 .cont
+407D .toGetInstrTable1F
+4080 .cont_2
+40BC .drawString
+40E8 .drawString
+40FC .drawString_2
+4108 .drawString_3
+4182 .cont
+4186 .cont_2
+4210 .drawHexByte
+421B .drawByte
+42B0 .drawString
+43EB .drawString
+4422 .cont
+4427 .drawString_2
+4548 .cont
+454F .cont_2
+4556 .cont_3
+455D .cont_4
+4561 .drawStringIndexed
+45D0 .drawString
+45D9 .drawStringIndexed_2
+46AD .drawString_2
+46B6 .drawStringIndexed_3
+46F4 .drawString_3
+476E .branch
+477B .cont
+4782 .cont_2
+4789 .cont_3
+4790 .cont_4
+4794 .drawStringIndexed
+488D .cont_5
+488F .mulU8
+48EC .index
+4960 .cont
+4984 .cont_2
+4996 .cont_3
+49A8 .cont_4
+49B7 .cont_5
+49BE .loop
+49D1 .cont_6
+49F9 .cont_7
+49FC .ret01
+49FE .done
+4A58 .step
+4A5C .setProjCursor
+4AA8 .cont
+4AAE .cont_2
+4B38 .cont
+4B41 .cont_2
+4B54 .step
+4B7F .cont
+4B9F .cont_2
+4BBF .cont_3
+4BFE .step
+4C02 .showMessage
+4C3C .cont
+4C75 .step
+4CA3 .cont_2
+4CB0 .cont_3
+4CFF .cont
+4D19 .cont_2
+4D1F .checkArg
+4D9C .cont_3
+4DA6 .cont_4
+4DAC .cont_5
+4E4D .step
+4EC9 .cont_6
+4ECA .cont_7
+4ED7 .cont_8
+4EE2 .cont_9
+4EE5 .cont_10
+4EED .cont_11
+4EF3 .testBit7
+4EFD .cont_12
+4F5A .index
+4FAD .cont
+4FB4 .cont_2
+4FBB .cont_3
+4FD6 .index
+503D .readSongByte
+506B .cont
+5072 .cont_2
+5079 .cont_3
+5080 .cont_4
+5087 .cont_5
+50C6 .step
+50EB .step
+50EF .cont
+511C .instrHCountUsedTables_2
+512F .cont
+5130 .cont_2
+517D .step
+51AF .cont
+51CA .checkArg
+52A0 .clearTable
+52A8 .step
+52AC .cont
+5307 .setSongCol
+5327 .cont
+5328 .loadSongCol
+536F .incSongCol_2
+5380 .setSongCol_2
+5408 .cont_2
+540E .cont_3
+5457 .cont
+5496 .step
+54C1 .step
+54D0 .step_2
+551B .cont
+5528 .ret00
+5532 .cont_2
+5538 .cont_3
+5576 .cont_4
+5583 .ret00_2
+558D .cont_5
+5593 .cont_6
+55CB .cont_7
+55D8 .ret00_3
+55E2 .cont_8
+55E8 .cont_9
+5621 .cont_10
+562E .ret00_4
+5638 .cont_11
+563E .cont_12
+5669 .step
+5678 .step_2
+56C3 .cont
+56D0 .ret00
+56DA .cont_2
+56E0 .cont_3
+5719 .cont_4
+5726 .ret00_2
+5730 .cont_5
+5736 .cont_6
+575B .step
+576A .step_2
+57BB .cont
+57C8 .ret00
+57D2 .cont_2
+57D8 .cont_3
+5811 .cont_4
+581E .ret00_2
+5828 .cont_5
+582E .cont_6
+5867 .cont_7
+5874 .ret00_3
+587E .cont_8
+5884 .cont_9
+58BD .cont_10
+58CA .ret00_4
+58D4 .cont_11
+58DA .cont_12
+5918 .cont_13
+5925 .ret00_5
+592F .cont_14
+5935 .cont_15
+5973 .cont_16
+5980 .ret00_6
+598A .cont_17
+5990 .cont_18
+59B3 .cont
+59BE .step
+59C2 .cont_2
+5A06 .cont_3
+5A2F .cont
+5A3A .step
+5A3E .cont_2
+5A82 .cont_3
+5AB9 .cont
+5ADA .cont_2
+5AE1 .cont_3
+5AE8 .cont_4
+5AEB .cont_5
+5B08 .cont_6
+5B29 .cont_7
+5B30 .cont_8
+5B37 .cont_9
+5B3A .cont_10
+5B5C .cont_11
+5B7D .cont_12
+5B84 .cont_13
+5B8B .cont_14
+5B8E .cont_15
+5BD4 .cont_16
+5C56 .cont
+5C60 .setVramCursor_2
+5CF0 .cont
+5CFA .setVramCursor_2
+5DA1 .cont
+5DAB .setVramCursor_2
+5DE8 .step
+5DEC .cont
+5E12 .step
+5E16 .cont
+5E72 .step
+5F16 .cont
+5F31 .index
+5F6D .ret01
+5F72 .cont
+5F79 .cont_2
+5F7F .cont_3
+5FB5 .step
+5FBC .cont
+5FE1 .step
+5FE5 .cont
+603B .cont
+603C .ret01
+6048 .cont_2
+6068 .cont_3
+606E .cont_4
+60C9 .cont
+60CA .ret01
+60D6 .cont_2
+60FD .cont_3
+60FE .ret01_2
+610A .cont_4
+6140 .cont_5
+6146 .cont_6
+615B .cont
+615F .cont_2
+6172 .step
+61D3 .step
+627C .step
+6280 .checkArg
+62B3 .cont
+64D6 .clearSpriteY
+6547 .add16
+655F .add16_2
+6574 .ret00
+6579 .setSongRow
+65E1 .cont
+65E2 .cont_2
+660B .ret00_2
+66AD .cont
+66BC .cont_2
+66C1 .showMessage
+67AC .cont_3
+67BF .cont_4
+67C0 .cont_5
+684B .cont_6
+684C .checkSongCol
+6860 .cont_7
+6861 .cont_8
+6881 .cont_9
+6894 .cont_10
+6895 .cont_11
+6916 .cont_12
+698B .cont_13
+69FF .cont_14
+6A73 .cont_15
+6AE4 .cont_16
+6AEE .checkSelRight_2
+6B02 .farCall
+6B58 .incDefaultNotes
+6B68 .cont
+6B75 .cont_2
+6B9A .cont_3
+6B9C .cont_4
+6BDE .cont_5
+6BE2 .cont_6
+6C6F .readSongByte
+6C83 .drawStringIndexed
+6C91 .drawString
+6CCA .loadPhraseRow_2
+6CE2 .cont
+6CFD .add16
+6D18 .add16_2
+6D3D .cont_2
+6D67 .loadPhraseCol
+6DC3 .cont
+6DD3 .cont_2
+6DD7 .cont_3
+6DF9 .cont_4
+6DFA .checkArg
+6E09 .cont_5
+6E0A .cont_6
+6E19 .cont_7
+6E1C .add16
+6E31 .cont_8
+6E33 .cont_9
+6E5B .cont_10
+6E5E .add16_2
+6E9C .instrHReadCursorCell
+6EAA .cont_11
+6EB4 .cont_12
+6EBA .cont_13
+6EF4 .cont_14
+6F72 .index
+6F83 .cont
+6F8E .cont_2
+6F96 .drawString
+6FDA .cont_3
+7090 .drawChanStatus
+70ED .instrHGetParamPlus4_2
+7195 .cont
+719D .checkArg
+7232 .drawInstrParamField_2
+72AA .loadSpeechCursorRow
+72D4 .readSongByte
+72FE .readSongByte_2
+7455 .step
+74A1 .cont
+74B9 .cont_2
+74C0 .readSongByte_3
+74F9 .cont_3
+7500 .cont_4
+7506 .mulU16
+7554 .checkButtons_2
+759A .writeSongByte
+75BC .writeSongByte_2
+75E8 .cont_5
+75EA .cont_6
+762A .showMessage
+7653 .step_2
+769B .cont_7
+76D7 .cont_8
+76EE .mulU16_2
+775B .cont_9
+7782 .cont_10
+7788 .ret01
+77C7 .ret01_2
+77EA .ret01_3
+77EF .cont_11
