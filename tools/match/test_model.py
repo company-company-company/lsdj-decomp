@@ -13,6 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((ROOT / 'tools/match/functions.json').read_text())
 
 
+def upstream_names(source):
+    """Vendored upstream C, and our 9.4.2 edits of it, use upstream's names."""
+    return source.startswith('vendor/') or Path(source).name.startswith('v942_')
+
+
 class ModelTests(unittest.TestCase):
     def test_pipeline_takes_no_function_specific_argument(self):
         self.assertEqual(list(inspect.signature(model.optimise).parameters), ['asm', 'stock'])
@@ -42,6 +47,20 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(model.optimise(asm), model.optimise(asm))
 
 
+class CompilerTests(unittest.TestCase):
+    @unittest.skipUnless((match_function.NATIVE_GBDK / 'bin/sdcc').is_file(), 'compiler not built')
+    def test_negative_literals_survive_a_64_bit_host(self):
+        # The 2000-era source converts a negative double straight to unsigned,
+        # which gave 0 on arm64: `s < -16` compiled as `s < 0`.
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'neg.c'
+            source.write_text('extern int g;\nvoid Neg(int s) { if (s == -16) g = -2; }\n')
+            asm, _, _ = match_function.compile_listing(source, 'Neg')
+        self.assertIn('#0xF0', asm)
+        self.assertIn('#0xFE', asm)
+
+
 class InventoryTests(unittest.TestCase):
     def test_entries_carry_no_options(self):
         for entry in MANIFEST:
@@ -57,7 +76,7 @@ class InventoryTests(unittest.TestCase):
         for vendored in (False, True):
             seen = defaultdict(set)
             for entry in MANIFEST:
-                if entry['source'].startswith('vendor/') == vendored:
+                if upstream_names(entry['source']) == vendored:
                     for name, address in entry.get('symbols', {}).items():
                         seen[name].add(int(str(address), 0))
             conflicts = {name: sorted(values) for name, values in seen.items() if len(values) > 1}

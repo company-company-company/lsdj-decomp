@@ -28,9 +28,11 @@ make compare
 `make compare` passes only when the rebuilt ROM is identical to yours. The
 build has been validated on arm64 macOS only.
 
-What is done: 683 functions (140,986 bytes) are compiled from C and checked
-byte for byte, all through one model of the compiler LSDj was built with.
-What is not: the rest of the ROM is still labelled assembly and data.
+What is done: 687 functions (142,092 bytes) are compiled from C and checked
+byte for byte, all through one model of the compiler LSDj was built with. An
+audit finds no compiled C left outside them.
+What is not C: about 16 KB of hand-written assembly (interrupts, the sound
+sequencer core), GBDK library assembly, and data. Those were never C.
 
 Source: https://github.com/company-company-company/lsdj-decomp
 Community: https://discord.companycompany.company
@@ -40,7 +42,7 @@ Community: https://discord.companycompany.company
 - Exact 9.4.2 reconstruction: **passing**
 - Curated ROM and RAM symbol maps are retained; generated label counts change
   as matching C replaces assembly ranges.
-- Matching C: **683 functions / 140,986 bytes byte-match**, every one through
+- Matching C: **687 functions / 142,092 bytes byte-match**, every one through
   the same pipeline ([`tools/match/model.py`](tools/match/model.py)). An
   inventory entry is a function name, a source file, a ROM range and symbol
   addresses. It carries no compiler flags, rule files or pass selections.
@@ -52,8 +54,13 @@ Community: https://discord.companycompany.company
   sequence of passes and a small compiler patch. This repository uses that
   model, retargeted to 9.4.2. See [docs/compiler-model.md](docs/compiler-model.md).
 - Where the C comes from: 587 functions (76,007 bytes) are this project's own
-  C. 96 functions (64,979 bytes) are upstream's C under `vendor/lsdj-decompiled/`,
+  C. 97 functions (65,313 bytes) are upstream's C under `vendor/lsdj-decompiled/`,
   used where this project's C did not match under the model or did not exist.
+  3 functions (772 bytes) are upstream's C edited here because 9.4.2 differs.
+- Audit: `tools/match/code_kind.py` classifies every labelled routine. It finds
+  0 compiled-C routines outside the inventory, 266 hand-written assembly
+  routines (16,295 bytes) and 30 library routines. See
+  [docs/compiler-model.md](docs/compiler-model.md) for the method and limits.
 - Known exceptions to "one model": six functions carry an allocator directive
   in a source comment (`lsdj-alloc`), inherited from upstream, where the
   original register allocation is not yet explained. The GBDK library unit is
@@ -122,7 +129,7 @@ still require instruction/control-flow analysis.
 3. **Matching C toolchain spike:** complete. The known GBDK 2.95 / SDCC 2.2.1
    compiler runs locally and the link-aware byte oracle is proven. The
    accepted inventory now matches
-   140,986 bytes at their ROM addresses.
+   142,092 bytes at their ROM addresses.
 4. **Function-by-function C decompilation:** replace assembly with maintainable
    C only when the compiled bytes match the oracle.
 5. **Shiftability:** replace remaining absolute placement assumptions after

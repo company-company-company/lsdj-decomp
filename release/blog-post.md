@@ -1,7 +1,7 @@
 ---
 title: "Ten Functions That Were One: Decompiling Little Sound Dj 9.4.2"
 date: 2026-12-18
-summary: A decompilation of Little Sound Dj 9.4.2 for Game Boy. 683 functions in C, all compiled through one model of the original compiler, and a build that reproduces the original ROM byte for byte.
+summary: A decompilation of Little Sound Dj 9.4.2 for Game Boy. 687 functions in C, all compiled through one model of the original compiler, and a build that reproduces the original ROM byte for byte.
 image: /media/lsdj-decomp-nfo.png
 alt: The lsdj-decomp release NFO, a text release sheet with a slanted LSDJ logo
 ---
@@ -18,7 +18,7 @@ Once it was written as one function and compiled to the same bytes as the ROM, t
 
 [Little Sound Dj](https://www.littlesounddj.com) is Johan Kotlinski's music tracker for the Game Boy. People have been writing and performing music with it for more than twenty years.
 
-[lsdj-decomp](https://github.com/company-company-company/lsdj-decomp) is a decompilation of version 9.4.2. It contains 683 functions in C, 140,986 bytes of the program. You supply your own ROM. The build compiles the C with the same generation of compiler the original used (GBDK 2.95, SDCC 2.2.1), drops it into the rest of the program, and links a new ROM. `make compare` fails unless that ROM is identical to yours, byte for byte.
+[lsdj-decomp](https://github.com/company-company-company/lsdj-decomp) is a decompilation of version 9.4.2. It contains 687 functions in C, 142,092 bytes of the program. As far as I can tell, that is every function that was written in C. You supply your own ROM. The build compiles the C with the same generation of compiler the original used (GBDK 2.95, SDCC 2.2.1), drops it into the rest of the program, and links a new ROM. `make compare` fails unless that ROM is identical to yours, byte for byte.
 
 The ROM is not in the repository and never will be. It is Kotlinski's work, he still sells it, and you should buy it from him. This project is independent and is not affiliated with or endorsed by him.
 
@@ -28,7 +28,7 @@ Chiptunes can write song files that Little Sound Dj opens. To do that properly I
 
 ## How close is the C to the original?
 
-Every one of the 683 functions is compiled and compared against the ROM on each run, and every one goes through the same pipeline. An entry in the inventory is a function name, a source file, a ROM range and symbol addresses. It cannot carry a compiler flag or a special rule. The verifier rejects it if it tries.
+Every one of the 687 functions is compiled and compared against the ROM on each run, and every one goes through the same pipeline. An entry in the inventory is a function name, a source file, a ROM range and symbol addresses. It cannot carry a compiler flag or a special rule. The verifier rejects it if it tries.
 
 It did not start that way. With the stock compiler, 320 of my first 660 functions came out as exactly the original instructions. I got the other 340 to match with post-compile passes chosen per function: 32 kinds of tested rewrite, each turning a pattern the compiler emits into the one the ROM contains. It worked, and it was the weak way to do it.
 
@@ -40,18 +40,24 @@ So I switched every one of my passes off and ran my C through their model instea
 
 I spent an afternoon trying thirty C variants of one 149-byte function to move a single register spill before I read their notes. Read the notes first.
 
+## Is that all the C there is?
+
+I checked, because "687 functions" means little without knowing how many there were. A classifier goes through every labelled routine in the rebuilt disassembly and sorts it: compiled C, hand-written assembly, library code, or too short to tell. Compiled code from this compiler is easy to recognise. It saves `bc`, addresses its locals off the stack pointer, and returns through one exit.
+
+The result: no compiled C outside the 687. 266 routines (16,295 bytes) are hand-written assembly, mostly interrupts and the core of the sound sequencer. 30 are GBDK library routines. 30 short ones were undecided, so I read them. 29 are text and tables that the disassembler decoded as instructions, and one is hand-written. A scan of the 51,019 bytes carved as data found nothing shaped like a compiled function.
+
+This is a classifier and a hand-checked list, not a proof, and it only sees routines that have a label.
+
 ## What is not done?
 
-- The rest of the ROM is still labelled assembly and data. I have not audited how much of that is code that could become C, so I am not giving a percentage.
-- 587 of the functions (76,007 bytes) are this project's C. 96 (64,979 bytes) are upstream's C. That includes the instrument screen: my 1,652-line version only matched with the old passes, so the inventory uses theirs.
+- 587 of the functions (76,007 bytes) are this project's C. 100 (66,085 bytes) are upstream's C, three of them edited because 9.4.2 changed the code. That includes the instrument screen: my 1,652-line version only matched with the old passes, so the inventory uses theirs.
 - Six functions carry an allocator hint in a source comment, inherited from upstream. The ROM allocates registers there in a way nothing in the C explains yet.
-- Four functions upstream matched in 9.4.0 are different code in 9.4.2 and are not in yet.
 - 7,545 symbol names were inherited from a disassembly of 9.4.0. Their addresses are verified against 9.4.2. Their meanings are not all re-checked.
 - The build is validated on arm64 macOS only.
 
 ## Who did what?
 
-The symbol baseline comes from [gmoben/lsdj-decompiled](https://github.com/gmoben/lsdj-decompiled), an MIT-licensed decompilation of 9.4.0. So do the compiler model and 96 of the C functions. If you want the most complete picture of how Little Sound Dj is built, start there. The compiler is Michael Hope's GBDK 2.95 release, rebuilt natively with a small patch. Two memory bugs in that 2000-era compiler source made it crash about one run in twelve on large files until I fixed them. The assembler and linker are RGBDS.
+The symbol baseline comes from [gmoben/lsdj-decompiled](https://github.com/gmoben/lsdj-decompiled), an MIT-licensed decompilation of 9.4.0. So do the compiler model and 100 of the C functions. If you want the most complete picture of how Little Sound Dj is built, start there. The compiler is Michael Hope's GBDK 2.95 release, rebuilt natively with a small patch. Two memory bugs in that 2000-era compiler source made it crash about one run in twelve on large files until I fixed them. A third turned negative constants into zero on an arm64 host, so `s < -16` compiled as `s < 0`. One function I had written off as changed between versions was only that bug. The assembler and linker are RGBDS.
 
 Most candidate C and much of the tooling was written by coding agents (Claude, Codex and Gemini) working against the byte-match gate. The gate is what made that workable: a function either reproduces the ROM or it is not accepted, so an agent's confidence does not count for anything.
 

@@ -112,9 +112,27 @@ index 000722f..506a2fb 100644
  #define GC_realloc realloc
  #define GC_malloc_atomic malloc
 diff --git a/sdcc/src/SDCCglue.c b/sdcc/src/SDCCglue.c
-index 6b76e1d..68fc163 100644
+index 6b76e1d..4b055d7 100644
 --- a/sdcc/src/SDCCglue.c
 +++ b/sdcc/src/SDCCglue.c
+@@ -96,7 +96,7 @@ char *aopLiteralLong(value *val, int offset, int size)
+     /* if it is a float then it gets tricky */
+     /* otherwise it is fairly simple */
+     if (!IS_FLOAT(val->type)) {
+-        unsigned long v = floatFromVal(val);
++        unsigned long v = (long) floatFromVal(val);
+ 
+         v >>= (offset * 8);
+ 	switch (size) {
+@@ -650,7 +650,7 @@ void printIvalPtr (symbol * sym, link * type, initList * ilist, FILE * oFile)
+     if (IS_LITERAL (val->etype)) {
+ 	switch (getSize (type)) {
+ 	case 1:
+-	    tfprintf(oFile, "\t!db !constbyte\n", (unsigned int)floatFromVal(val) & 0xff);
++	    tfprintf(oFile, "\t!db !constbyte\n", (unsigned int)(long) floatFromVal(val) & 0xff);
+ 	    break;
+ 	case 2:
+ 	    if (port->use_dw_for_init)
 @@ -730,9 +730,11 @@ void emitStaticSeg(memmap * map, FILE *out)
      for (sym = setFirstItem (map->syms); sym;
  	 sym = setNextItem (map->syms)) {
@@ -143,9 +161,18 @@ index 2d85363..fb67029 100644
  #define GC_realloc realloc
  #define GC_malloc_atomic malloc
 diff --git a/sdcc/src/SDCCicode.c b/sdcc/src/SDCCicode.c
-index 287379a..92e7454 100644
+index 287379a..9cdb74e 100644
 --- a/sdcc/src/SDCCicode.c
 +++ b/sdcc/src/SDCCicode.c
+@@ -1423,7 +1423,7 @@ operand *geniCodeMultiply (operand *left, operand *right)
+     /* if the right is a literal & power of 2 */
+     /* then make it a left shift              */
+     if (IS_LITERAL(retype) && !IS_FLOAT(letype) &&
+-	(p2 = powof2 ((unsigned long)floatFromVal(right->operand.valOperand)))) 
++	(p2 = powof2 ((unsigned long)(long) floatFromVal(right->operand.valOperand)))) 
+ 	ic = newiCode(LEFT_OP, left,operandFromLit(p2)); /* left shift */
+     else {
+ 	ic = newiCode('*',left,right);  /* normal multiplication */
 @@ -2206,6 +2206,15 @@ operand *geniCodeConditional (ast *tree)
  /*-----------------------------------------------------------------*/
  /* geniCodeAssign - generate code for assignment                   */
@@ -172,6 +199,23 @@ index 287379a..92e7454 100644
  	symbol *sym = NULL;
  
  	if (IS_TRUE_SYMOP(right))
+diff --git a/sdcc/src/SDCCmain.c b/sdcc/src/SDCCmain.c
+index 7adc16a..2ce48c8 100644
+--- a/sdcc/src/SDCCmain.c
++++ b/sdcc/src/SDCCmain.c
+@@ -694,10 +694,10 @@ int   parseCmdLine ( int argc, char **argv )
+ 		
+ 		if (argv[i][1+strlen(OPTION_XRAM_LOC)])
+ 		    options.xdata_loc = 
+-			(unsigned int) floatFromVal(constVal(&argv[i][1+strlen(OPTION_XRAM_LOC)]));
++			(unsigned int)(long) floatFromVal(constVal(&argv[i][1+strlen(OPTION_XRAM_LOC)]));
+ 		    else
+ 			options.xdata_loc = 
+-			    (unsigned int) floatFromVal(constVal(argv[++i]));
++			    (unsigned int)(long) floatFromVal(constVal(argv[++i]));
+ 		continue;
+ 	    }
+ 
 diff --git a/sdcc/src/SDCCpeeph.c b/sdcc/src/SDCCpeeph.c
 index 2a0ed06..52511fc 100644
 --- a/sdcc/src/SDCCpeeph.c
@@ -234,7 +278,7 @@ index ad908cf..a9aac98 100644
  /* forward declaration for the global vars */
  extern bucket *SymbolTab[] ;
 diff --git a/sdcc/src/SDCCval.c b/sdcc/src/SDCCval.c
-index 69e9a53..6244ca0 100644
+index 69e9a53..e599a65 100644
 --- a/sdcc/src/SDCCval.c
 +++ b/sdcc/src/SDCCval.c
 @@ -269,6 +269,9 @@ value *constVal   (char *s)
@@ -247,6 +291,223 @@ index 69e9a53..6244ca0 100644
      
      if (octal)
  	scanFmt[scI++] = 'o' ;
+@@ -697,16 +700,16 @@ value *valMult (value  *lval, value *rval)
+     else {
+ 	if (SPEC_LONG(val->type)) {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) * 
+-		    (unsigned long) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) * 
++		    (unsigned long)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) * 
+ 		    (long) floatFromVal(rval);
+ 	}
+ 	else {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) * 
+-		    (unsigned) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) * 
++		    (unsigned)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_int = (int) floatFromVal(lval) * 
+ 		    (int) floatFromVal(rval);
+@@ -742,16 +745,16 @@ value *valDiv  (value  *lval, value *rval)
+     else {
+ 	if (SPEC_LONG(val->type)) {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) /
+-		    (unsigned long) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) /
++		    (unsigned long)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) /
+ 		    (long) floatFromVal(rval);
+ 	}
+ 	else {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) /
+-		    (unsigned) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) /
++		    (unsigned)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_int = (int) floatFromVal(lval) / 
+ 		    (int) floatFromVal(rval);
+@@ -778,19 +781,19 @@ value *valMod  (value  *lval, value *rval)
+     
+     if (SPEC_LONG(val->type)) {
+ 	if (SPEC_USIGN(val->type))
+-	    SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) % 
+-		(unsigned long) floatFromVal(rval);
++	    SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) % 
++		(unsigned long)(long) floatFromVal(rval);
+ 	else
+-	    SPEC_CVAL(val->type).v_long = (unsigned long) floatFromVal(lval) % 
+-		(unsigned long) floatFromVal(rval);
++	    SPEC_CVAL(val->type).v_long = (unsigned long)(long) floatFromVal(lval) % 
++		(unsigned long)(long) floatFromVal(rval);
+     }
+     else {
+ 	if (SPEC_USIGN(val->type))
+-	    SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) % 
+-		(unsigned) floatFromVal(rval);
++	    SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) % 
++		(unsigned)(long) floatFromVal(rval);
+ 	else
+-	    SPEC_CVAL(val->type).v_int = (unsigned) floatFromVal(lval) % 
+-		(unsigned) floatFromVal(rval);
++	    SPEC_CVAL(val->type).v_int = (unsigned)(long) floatFromVal(lval) % 
++		(unsigned)(long) floatFromVal(rval);
+     }
+     
+     return val ;   
+@@ -818,16 +821,16 @@ value *valPlus (value  *lval, value *rval)
+     else {
+ 	if (SPEC_LONG(val->type)) {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) +
+-		    (unsigned long) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) +
++		    (unsigned long)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) +
+ 		    (long) floatFromVal(rval);
+ 	}
+ 	else {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) +
+-		    (unsigned) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) +
++		    (unsigned)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_int = (int) floatFromVal(lval) + 
+ 		    (int) floatFromVal(rval);
+@@ -858,16 +861,16 @@ value *valMinus (value  *lval, value *rval)
+     else {
+ 	if (SPEC_LONG(val->type)) {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) -
+-		    (unsigned long) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) -
++		    (unsigned long)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) -
+ 		    (long) floatFromVal(rval);
+ 	}
+ 	else {
+ 	    if (SPEC_USIGN(val->type))
+-		SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) -
+-		    (unsigned) floatFromVal(rval);
++		SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) -
++		    (unsigned)(long) floatFromVal(rval);
+ 	    else
+ 		SPEC_CVAL(val->type).v_int = (int) floatFromVal(lval) - (int) floatFromVal(rval);
+ 	}
+@@ -894,16 +897,16 @@ value *valShift (value  *lval, value *rval, int lr)
+    if (lr) {
+        if (SPEC_LONG(val->type)) {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) << 
+-		   (unsigned long) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) << 
++		   (unsigned long)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) << 
+ 		   (long) floatFromVal(rval);
+        }
+        else {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) << 
+-		   (unsigned) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) << 
++		   (unsigned)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_int = (int) floatFromVal(lval) << 
+ 		   (int) floatFromVal(rval);
+@@ -912,16 +915,16 @@ value *valShift (value  *lval, value *rval, int lr)
+    else {
+        if (SPEC_LONG(val->type)) {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) >>
+-		   (unsigned long) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) >>
++		   (unsigned long)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) >>
+ 		   (long) floatFromVal(rval);
+        }
+        else {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) >>
+-		   (unsigned) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) >>
++		   (unsigned)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_int = (int) floatFromVal(lval) >>
+ 		   (int) floatFromVal(rval);
+@@ -993,16 +996,16 @@ value *valBitwise (value  *lval, value *rval, int op)
+    case '&' :
+        if (SPEC_LONG(val->type)) {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) &
+-		   (unsigned long) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) &
++		   (unsigned long)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) &
+ 		   (long) floatFromVal(rval);
+        }
+        else {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) &
+-		   (unsigned) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) &
++		   (unsigned)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_int = (int) floatFromVal(lval) & (int) floatFromVal(rval);
+        }
+@@ -1011,16 +1014,16 @@ value *valBitwise (value  *lval, value *rval, int op)
+    case '|' :
+        if (SPEC_LONG(val->type)) {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) |
+-		   (unsigned long) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) |
++		   (unsigned long)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) |
+ 		   (long) floatFromVal(rval);
+        }
+        else {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) |
+-		   (unsigned) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) |
++		   (unsigned)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_int = 
+ 		   (int) floatFromVal(lval) | (int) floatFromVal(rval);
+@@ -1031,16 +1034,16 @@ value *valBitwise (value  *lval, value *rval, int op)
+    case '^' :
+        if (SPEC_LONG(val->type)) {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_ulong = (unsigned long) floatFromVal(lval) ^
+-		   (unsigned long) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_ulong = (unsigned long)(long) floatFromVal(lval) ^
++		   (unsigned long)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_long = (long) floatFromVal(lval) ^
+ 		   (long) floatFromVal(rval);
+        }
+        else {
+ 	   if (SPEC_USIGN(val->type))
+-	       SPEC_CVAL(val->type).v_uint = (unsigned) floatFromVal(lval) ^
+-		   (unsigned) floatFromVal(rval);
++	       SPEC_CVAL(val->type).v_uint = (unsigned)(long) floatFromVal(lval) ^
++		   (unsigned)(long) floatFromVal(rval);
+ 	   else
+ 	       SPEC_CVAL(val->type).v_int = 
+ 		   (int) floatFromVal(lval) ^ (int) floatFromVal(rval);
 @@ -1085,6 +1088,13 @@ value *valLogicAndOr (value  *lval, value *rval, int op)
  value *valCastLiteral (link *dtype, double fval)
  {
@@ -286,6 +547,109 @@ index 69e9a53..6244ca0 100644
  	    else
  		SPEC_CVAL(val->etype).v_int  = (int) fval;   
  	}
+diff --git a/sdcc/src/z80/gen.c b/sdcc/src/z80/gen.c
+index ddee57b..284362a 100644
+--- a/sdcc/src/z80/gen.c
++++ b/sdcc/src/z80/gen.c
+@@ -722,7 +722,7 @@ char *aopGetLitWordLong(asmop *aop, int offset, bool with_hash)
+ 	/* if it is a float then it gets tricky */
+ 	/* otherwise it is fairly simple */
+ 	if (!IS_FLOAT(val->type)) {
+-	    unsigned long v = floatFromVal(val);
++	    unsigned long v = (long) floatFromVal(val);
+ 	    if (offset == 2)
+ 		v >>= 16;
+ 	    if (with_hash)
+@@ -2343,7 +2343,7 @@ static bool genMinusDec (iCode *ic)
+ 
+     /* if the literal value of the right hand side
+     is greater than 4 then it is not worth it */
+-    if ((icount = (unsigned int) floatFromVal (AOP(IC_RIGHT(ic))->aopu.aop_lit)) > 2)
++    if ((icount = (unsigned int)(long) floatFromVal (AOP(IC_RIGHT(ic))->aopu.aop_lit)) > 2)
+         return FALSE;
+ 
+     size = getDataSize(IC_RESULT(ic));
+@@ -2428,7 +2428,7 @@ static void genMinus (iCode *ic)
+     if (AOP_TYPE(IC_RIGHT(ic)) != AOP_LIT){
+     }
+     else{
+-        lit = (unsigned long)floatFromVal(AOP(IC_RIGHT(ic))->aopu.aop_lit);
++        lit = (unsigned long)(long) floatFromVal(AOP(IC_RIGHT(ic))->aopu.aop_lit);
+         lit = - (long)lit;
+     }
+ 
+@@ -2616,7 +2616,7 @@ static void genCmp (operand *left,operand *right,
+         } 
+ 	else {
+             if(AOP_TYPE(right) == AOP_LIT) {
+-                lit = (unsigned long)floatFromVal(AOP(right)->aopu.aop_lit);
++                lit = (unsigned long)(long) floatFromVal(AOP(right)->aopu.aop_lit);
+                 /* optimize if(x < 0) or if(x >= 0) */
+                 if (lit == 0L){
+                     if (!sign) {
+@@ -2641,7 +2641,7 @@ static void genCmp (operand *left,operand *right,
+ 		bool fDidXor = FALSE;
+ 		if (AOP_TYPE(left) == AOP_LIT){
+ 		    unsigned long lit = (unsigned long)
+-			floatFromVal(AOP(left)->aopu.aop_lit);
++			(long) floatFromVal(AOP(left)->aopu.aop_lit);
+ 		    emit2("ld %s,!immedbyte", _fTmp[0],
+ 			     0x80 ^ (unsigned int)((lit >> ((size-1)*8)) & 0x0FFL));
+ 		}
+@@ -2653,7 +2653,7 @@ static void genCmp (operand *left,operand *right,
+ 		}
+ 		if (AOP_TYPE(right) == AOP_LIT) {
+ 		    unsigned long lit = (unsigned long)
+-			floatFromVal(AOP(right)->aopu.aop_lit);
++			(long) floatFromVal(AOP(right)->aopu.aop_lit);
+ 		    emit2("ld %s,!immedbyte", _fTmp[1],
+ 			     0x80 ^ (unsigned int)((lit >> ((size-1)*8)) & 0x0FFL));
+ 		}
+@@ -2775,7 +2775,7 @@ static void gencjneshort(operand *left, operand *right, symbol *lbl)
+     }
+ 
+     if(AOP_TYPE(right) == AOP_LIT)
+-        lit = (unsigned long)floatFromVal(AOP(right)->aopu.aop_lit);
++        lit = (unsigned long)(long) floatFromVal(AOP(right)->aopu.aop_lit);
+ 
+     /* if the right side is a literal then anything goes */
+     if (AOP_TYPE(right) == AOP_LIT &&
+@@ -3098,7 +3098,7 @@ static void genAnd (iCode *ic, iCode *ifx)
+         left = tmp;
+     }
+     if(AOP_TYPE(right) == AOP_LIT)
+-        lit = (unsigned long)floatFromVal (AOP(right)->aopu.aop_lit);
++        lit = (unsigned long)(long) floatFromVal (AOP(right)->aopu.aop_lit);
+ 
+     size = AOP_SIZE(result);
+ 
+@@ -3290,7 +3290,7 @@ static void genOr (iCode *ic, iCode *ifx)
+         left = tmp;
+     }
+     if(AOP_TYPE(right) == AOP_LIT)
+-        lit = (unsigned long)floatFromVal (AOP(right)->aopu.aop_lit);
++        lit = (unsigned long)(long) floatFromVal (AOP(right)->aopu.aop_lit);
+ 
+     size = AOP_SIZE(result);
+ 
+@@ -3402,7 +3402,7 @@ static void genXor (iCode *ic, iCode *ifx)
+         left = tmp;
+     }
+     if(AOP_TYPE(right) == AOP_LIT)
+-        lit = (unsigned long)floatFromVal (AOP(right)->aopu.aop_lit);
++        lit = (unsigned long)(long) floatFromVal (AOP(right)->aopu.aop_lit);
+ 
+     size = AOP_SIZE(result);
+ 
+@@ -4384,7 +4384,7 @@ static void genAssign (iCode *ic)
+     offset = 0;
+ 
+     if(AOP_TYPE(right) == AOP_LIT)
+-	lit = (unsigned long)floatFromVal(AOP(right)->aopu.aop_lit);
++	lit = (unsigned long)(long) floatFromVal(AOP(right)->aopu.aop_lit);
+     if (isPair(AOP(result))) {
+ 	fetchPair(getPairId(AOP(result)), AOP(right));
+     }
 diff --git a/sdcc/src/z80/ralloc.c b/sdcc/src/z80/ralloc.c
 index 90d6f6f..de34fc9 100644
 --- a/sdcc/src/z80/ralloc.c

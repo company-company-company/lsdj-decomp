@@ -24,7 +24,7 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
 
 <span class="cy">  PROJECT .......</span> lsdj-decomp
 <span class="cy">  TARGET ........</span> Little Sound Dj 9.4.2 for Game Boy (1 MiB ROM)
-<span class="cy">  MILESTONE .....</span> 683 functions in C through one compiler model
+<span class="cy">  MILESTONE .....</span> 687 functions in C through one compiler model
 <span class="cy">  DATE ..........</span> 2026-12-18
 <span class="cy">  STATUS ........</span> ROM rebuilds byte-for-byte. Verified in the build, not on
                   hardware.
@@ -38,15 +38,20 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
 
   <span class="co">--[</span> <span class="go">RELEASE NOTES</span> <span class="co">]---------------------------------------------------------</span>
 
-<span class="go">   *</span> 683 functions and 140,986 bytes of the ROM are now built from C and
+<span class="go">   *</span> 687 functions and 142,092 bytes of the ROM are now built from C and
      checked against the original, byte for byte.
 
 <span class="go">   *</span> Every one goes through the same model of the compiler LSDj was built
      with. No per-function passes, flags or rule files. The verifier
      rejects an entry that tries to carry one.
 
-<span class="go">   *</span> 587 functions are this project&#x27;s C. 96 are gmoben&#x27;s C for 9.4.0,
+<span class="go">   *</span> 587 functions are this project&#x27;s C. 100 are gmoben&#x27;s C for 9.4.0,
      retargeted to 9.4.2, where mine did not match under the model.
+     Three of those are edited, because 9.4.2 changed the code.
+
+<span class="go">   *</span> An audit of every labelled routine finds no compiled C left outside
+     those 687. What remains is about 16 KB of hand-written assembly,
+     GBDK library assembly, and data.
 
 <span class="go">   *</span> The instrument screen turned out to be one function: 9,820 bytes,
      one shared stack frame. Ten things I had been calling functions
@@ -70,8 +75,8 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
 
   <span class="co">--[</span> <span class="go">KNOWN LIMITS</span> <span class="co">]----------------------------------------------------------</span>
 
-<span class="go">   *</span> The rest of the ROM is still labelled assembly and data. Nobody has
-     audited how much of it is code that could become C.
+<span class="go">   *</span> The audit is a classifier plus a hand-checked list, not a proof. It
+     only sees routines the disassembly has a label for.
 
 <span class="go">   *</span> Names inherited from 9.4.0 are address-checked. Their meanings are
      not all re-checked against 9.4.2 behaviour.
@@ -82,7 +87,7 @@ pre{margin:0;padding:28px 20px;display:inline-block;color:#D9E3ED;font:15px/1.28
   <span class="co">--[</span> <span class="go">GREETS</span> <span class="co">]----------------------------------------------------------------</span>
 
 <span class="cy">  JOHAN KOTLINSKI ..</span> wrote Little Sound Dj. All of this is a footnote to it.
-<span class="cy">  GMOBEN ...........</span> the 9.4.0 baseline, the compiler model, and 96 functions.
+<span class="cy">  GMOBEN ...........</span> the 9.4.0 baseline, the compiler model, and 100 functions.
 <span class="cy">  MICHAEL HOPE .....</span> GBDK 2.95 and the release archive that kept it alive.
 <span class="cy">  SDCC .............</span> the compiler, including the parts I argued with.
 <span class="cy">  RGBDS ............</span> assembler and linker for the rebuild.

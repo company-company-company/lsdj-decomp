@@ -542,6 +542,38 @@
     }
   },
   {
+    "function": "SendByteStep",
+    "source": "tools/match/candidates/v942_SendByteStep.c",
+    "offset": "0x227c",
+    "size": 206,
+    "symbols": {
+      "DIV_REG": "0xff04",
+      "DrawSyncSubSetting": "0x5b7a",
+      "HandleTooBusy": "0x20db",
+      "NR50_REG": "0xff24",
+      "NR52_REG": "0xff26",
+      "SC_REG": "0xff02",
+      "SendSyncByte": "0x3459",
+      "SoundEnableLcdInterrupts": "0x7115",
+      "SoundRunFrame": "0x5574",
+      "SyncSeekSongPosition": "0x217c",
+      "SyncSendAnalogClock": "0x1f9a",
+      "hCurrentBank": "0xff8e",
+      "hSoundChannel": "0xff8b",
+      "rROMB0": "0x2000",
+      "wCurrentScreen": "0xc401",
+      "wLiveMode": "0xc528",
+      "wPlayMinutes": "0xc552",
+      "wPlayMode": "0xc4d2",
+      "wPlaySeconds": "0xc553",
+      "wSendByteNest": "0xcb72",
+      "wSyncMode": "0xcb66",
+      "wSyncReceivePosition": "0xcb71",
+      "wSyncRun": "0xcb6b",
+      "wSyncTransmitByte": "0xcbdc"
+    }
+  },
+  {
     "function": "ProcessSyncByte",
     "source": "tools/match/candidates/opus_w21_b00_process_sync.c",
     "offset": "0x234a",
@@ -1709,6 +1741,45 @@
     }
   },
   {
+    "function": "LoadProjectSettings",
+    "source": "tools/match/candidates/v942_LoadProjectSettings.c",
+    "offset": "0x7c86",
+    "size": 354,
+    "symbols": {
+      "ApplyColorSet": "0x4c61",
+      "DrawKeyboardInstrumentState": "0x6543",
+      "FarCall": "0x179a",
+      "FileUpgradeSong": "0x6fc7",
+      "LoadFileListState": "0x4a46",
+      "LoadFontTiles": "0x7aa0",
+      "NR50_REG": "0xff24",
+      "NR51_REG": "0xff25",
+      "NR52_REG": "0xff26",
+      "ResetEditorState": "0x7bde",
+      "SetSyncSendRate": "0x5dd8",
+      "SyncLoadSetting": "0x1cff",
+      "hBgDigitPalette": "0xff8d",
+      "hBgPalette": "0xff8c",
+      "hGameboyType": "0xff90",
+      "hSoundChannel": "0xff8b",
+      "memcpy": "0x3835",
+      "rRAMB": "0x4000",
+      "rRAMG": "0x0",
+      "wCloneMode": "0xc531",
+      "wColorSet": "0xc52f",
+      "wColumnInstrument": "0xc468",
+      "wFont": "0xc52e",
+      "wKeyDelay": "0xc52b",
+      "wKeyDelayTimer": "0xc406",
+      "wKeyRepeat": "0xc52c",
+      "wKeyRepeatTimer": "0xc407",
+      "wSongTranspose": "0xc444",
+      "wSyncMode": "0xcb66",
+      "wTempo": "0xc529",
+      "wTempoMode": "0xc52a"
+    }
+  },
+  {
     "function": "SndAdvanceStatePtrs",
     "source": "tools/match/candidates/opus_w4_b01_02_1e_SndAdvanceStatePtrs.c",
     "offset": "0x907d",
@@ -1736,6 +1807,30 @@
       "wChanFreq": "0xc0f4",
       "wChanPitchCur": "0xc337",
       "wSndUpdateFlags": "0xc8f5"
+    }
+  },
+  {
+    "function": "Command_F_Wav",
+    "source": "vendor/lsdj-decompiled/c/bank02/Commands.c",
+    "offset": "0xa338",
+    "size": 334,
+    "symbols": {
+      "SoundClearChannelCommandSlots": "0x46c7",
+      "SoundClearVoiceHram": "0x6204",
+      "SoundLoadWaveRam": "0x762",
+      "SoundTriggerWav": "0x60de",
+      "hCommandValue": "0xff8f",
+      "hCommandValueMemory": "0xff8f",
+      "hCommandValueS": "0xff8f",
+      "wChannelEnvelope": "0xc2d8",
+      "wKit1OffsetHigh": "0xc4ea",
+      "wKit1OffsetLow": "0xc4eb",
+      "wKit2OffsetHigh": "0xc4ec",
+      "wKit2OffsetLow": "0xc4ed",
+      "wSoundUpdateFlags": "0xc8f5",
+      "wWavLevel": "0xc8f3",
+      "wWavLevelS": "0xc8f3",
+      "wWavSynthFrame": "0xc694"
     }
   },
   {
@@ -2145,6 +2240,29 @@
       "wWavPlayMode": "0xc500",
       "wWavSynthFrame": "0xc694",
       "wWavUploadPending": "0xc69c"
+    }
+  },
+  {
+    "function": "SoundSpeechStep",
+    "source": "tools/match/candidates/v942_SoundSpeechStep.c",
+    "offset": "0xb041",
+    "size": 212,
+    "symbols": {
+      "SoundInitializeKit2Sample": "0x1676",
+      "SoundResetWavFlat": "0x5fcb",
+      "SoundTriggerWav": "0x60de",
+      "divuchar": "0x373e",
+      "hSoundChannel": "0xff8b",
+      "moduchar": "0x374a",
+      "rRAMB": "0x4000",
+      "rRAMG": "0x0",
+      "wChannelDisplayNote": "0xc41f",
+      "wChannelNote": "0xc0cc",
+      "wKit2Bank": "0xc4f5",
+      "wKit2LoopEnabled": "0xc4e5",
+      "wSpeechFrameTicks": "0xc4cf",
+      "wSpeechPointer": "0xc4d0",
+      "wSpeechWord": "0xc4ce"
     }
   },
   {

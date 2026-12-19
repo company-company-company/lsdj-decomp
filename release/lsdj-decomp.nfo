@@ -18,7 +18,7 @@
 
   PROJECT ....... lsdj-decomp
   TARGET ........ Little Sound Dj 9.4.2 for Game Boy (1 MiB ROM)
-  MILESTONE ..... 683 functions in C through one compiler model
+  MILESTONE ..... 687 functions in C through one compiler model
   DATE .......... 2026-12-18
   STATUS ........ ROM rebuilds byte-for-byte. Verified in the build, not on
                   hardware.
@@ -32,15 +32,20 @@
 
   --[ RELEASE NOTES ]---------------------------------------------------------
 
-   * 683 functions and 140,986 bytes of the ROM are now built from C and
+   * 687 functions and 142,092 bytes of the ROM are now built from C and
      checked against the original, byte for byte.
 
    * Every one goes through the same model of the compiler LSDj was built
      with. No per-function passes, flags or rule files. The verifier
      rejects an entry that tries to carry one.
 
-   * 587 functions are this project's C. 96 are gmoben's C for 9.4.0,
+   * 587 functions are this project's C. 100 are gmoben's C for 9.4.0,
      retargeted to 9.4.2, where mine did not match under the model.
+     Three of those are edited, because 9.4.2 changed the code.
+
+   * An audit of every labelled routine finds no compiled C left outside
+     those 687. What remains is about 16 KB of hand-written assembly,
+     GBDK library assembly, and data.
 
    * The instrument screen turned out to be one function: 9,820 bytes,
      one shared stack frame. Ten things I had been calling functions
@@ -64,8 +69,8 @@
 
   --[ KNOWN LIMITS ]----------------------------------------------------------
 
-   * The rest of the ROM is still labelled assembly and data. Nobody has
-     audited how much of it is code that could become C.
+   * The audit is a classifier plus a hand-checked list, not a proof. It
+     only sees routines the disassembly has a label for.
 
    * Names inherited from 9.4.0 are address-checked. Their meanings are
      not all re-checked against 9.4.2 behaviour.
@@ -76,7 +81,7 @@
   --[ GREETS ]----------------------------------------------------------------
 
   JOHAN KOTLINSKI .. wrote Little Sound Dj. All of this is a footnote to it.
-  GMOBEN ........... the 9.4.0 baseline, the compiler model, and 96 functions.
+  GMOBEN ........... the 9.4.0 baseline, the compiler model, and 100 functions.
   MICHAEL HOPE ..... GBDK 2.95 and the release archive that kept it alive.
   SDCC ............. the compiler, including the parts I argued with.
   RGBDS ............ assembler and linker for the rebuild.

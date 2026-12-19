@@ -45,8 +45,9 @@ for a call result assigned to a global, and the `LSDJ_ALLOC` allocator
 directives) and the zero-filled bit vector fix.
 
 `vendor/lsdj-decompiled/c/` is upstream's C tree for LSDj 9.4.0, unmodified,
-with its license in `vendor/lsdj-decompiled/LICENSE`. 96 inventory entries use
-it. Their symbol addresses were derived again from the 9.4.2 ROM.
+with its license in `vendor/lsdj-decompiled/LICENSE`. 97 inventory entries use
+it unmodified, and three more use an edited copy of one unit each
+(`tools/match/candidates/v942_*.c`) where 9.4.2 changed the function. Their symbol addresses were derived again from the 9.4.2 ROM.
 
-Added here: the nonbanked default switch, two memory-safety fixes in the
-original SDCC source, the 9.4.2 symbol derivation, and the inventory.
+Added here: the nonbanked default switch, two memory-safety fixes and a negative-literal
+fix in the original SDCC source, the 9.4.2 symbol derivation, and the inventory.
