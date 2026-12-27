@@ -36,6 +36,7 @@ sequencer core), GBDK library assembly, and data. Those were never C.
 
 Source: https://github.com/company-company-company/lsdj-decomp
 Community: https://discord.companycompany.company
+X: https://x.com/notarealco
 
 ## Status
 
@@ -208,3 +209,7 @@ The instrument-screen work also uses `fold_conditional_trampolines`: it removes
 only an intermediate numeric label referenced by its one conditional jump.
 Labels with other references are retained. Run all tooling regressions with
 `python3 -m unittest discover -s tools/match -p 'test_*.py'`.
+
+---
+
+Built by [CompanyCompanyCompany](https://companycompany.company) (`* not an actual company`) · [Discord](https://discord.companycompany.company) · [X (@notarealco)](https://x.com/notarealco)
