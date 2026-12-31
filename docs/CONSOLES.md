@@ -12,6 +12,8 @@ cartridges attached to the releases here.
 | Trackers for five consoles | Chiptunes, not in this repository | No. Written from scratch. |
 | "Five Chips" cartridges | GitHub releases | No. Built by the Chiptunes exporters. |
 
+The last column covers only the items listed, not everything on chiptunes.app.
+
 The decompilation contributed knowledge: the save format, song structure, and
 playback rules in [LSDJ_FORMAT_AND_AUDIO_SPEC.md](LSDJ_FORMAT_AND_AUDIO_SPEC.md).
 
@@ -50,10 +52,16 @@ in the browser.
 | --- | --- | --- |
 | `five-chips-gameboy.gb` | Game Boy emulator or flash cart | A or Start: play/pause. B: track list. |
 | `five-chips-gameboy.pocket` | Analogue Pocket | Same as above |
-| `five-chips-nes.nes` | NES emulator or flash cart | Start: play/stop. Up/Down: choose channel. A: mute. B: duty. Left/Right: key. |
-| `five-chips-genesis.bin` | Genesis / Mega Drive emulator or flash cart | A: play/pause. Start: restart. |
+| `five-chips-nes.nes` | NES emulator or flash cart | Start: play/stop. Up/Down: choose channel. A: mute. B: duty. Left/Right: key. Select: restart. |
+| `five-chips-genesis.bin` | Genesis / Mega Drive emulator or flash cart | A: play/pause. Start: restart. Up/Down: choose channel. B: mute. Left/Right: FM brightness. |
 | `five-chips-c64.prg` | C64 or emulator, joystick in port 2 | Fire: play/pause. Left/Right: filter cutoff. Up/Down: resonance. |
 | `five-chips-mastersystem.sms` | Master System emulator or flash cart | Button 1: play/pause. Button 2: mute. Up/Down: choose channel. Left/Right: key. |
+
+The C64 screen also lists `1/2/3` for mute and `F` for the filter mode. Those
+labels do not match the keys the program reads, so use the joystick.
+
+Chiptunes exports Genesis cartridges as `.md`. The release file is named `.bin`,
+and the format is the same.
 
 The `.nsf`, `.sid`, and `.vgm` files are the same song for music players.
 

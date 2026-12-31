@@ -8,7 +8,7 @@ System.
   ROM, `make compare` produces the same file, byte for byte.
 - **Use the trackers.** All five run in the browser at
   [chiptunes.app](https://chiptunes.app), and a song can move between any two
-  consoles. No ROM needed.
+  consoles.
 - **Download the cartridges.** The
   [latest release](https://github.com/company-company-company/lsdj-decomp/releases/latest)
   has one original song built for all five consoles.
