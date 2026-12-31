@@ -14,7 +14,7 @@ System.
   has one original song built for all five consoles.
 
 Read more: [LSDj Decomp](https://companycompany.company/products/lsdj-decomp) and
-[Chiptunes](https://companycompany.company/products/chiptunes).
+[Chiptunes.app](https://companycompany.company/products/chiptunes).
 
 This is an independent project. It is not affiliated with or endorsed by
 Johan Kotlinski, the author of Little Sound Dj. This repository and its
@@ -24,9 +24,9 @@ releases contain no LSDj ROM. Buy LSDj at
 ## The five consoles
 
 LSDj itself runs only on the Game Boy, and that is what this repository
-decompiles. The trackers in Chiptunes are new programs written for each sound
+decompiles. The trackers in Chiptunes.app are new programs written for each sound
 chip. They keep LSDj's Song, Chain, Phrase, Table, and Groove workflow.
-**Their source is part of Chiptunes and is not in this repository.** See
+**Their source is part of Chiptunes.app and is not in this repository.** See
 [docs/CONSOLES.md](docs/CONSOLES.md) for channels, file formats, cartridge
 controls, and how songs are converted.
 

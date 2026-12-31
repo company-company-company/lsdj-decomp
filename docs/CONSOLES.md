@@ -1,7 +1,7 @@
 # LSDj-style trackers on five consoles
 
 This repository decompiles Little Sound Dj 9.4.2, a Game Boy program. This page
-covers the related trackers in [Chiptunes](https://chiptunes.app) and the
+covers the related trackers in [Chiptunes.app](https://chiptunes.app) and the
 cartridges attached to the releases here.
 
 ## What comes from where
@@ -9,8 +9,8 @@ cartridges attached to the releases here.
 | | Where it lives | Contains LSDj code? |
 | --- | --- | --- |
 | LSDj 9.4.2 decompilation | This repository | C and symbol maps that rebuild it. No ROM. |
-| Trackers for five consoles | Chiptunes, not in this repository | No. Written from scratch. |
-| "Five Chips" cartridges | GitHub releases | No. Built by the Chiptunes exporters. |
+| Trackers for five consoles | Chiptunes.app, not in this repository | No. Written from scratch. |
+| "Five Chips" cartridges | GitHub releases | No. Built by the Chiptunes.app exporters. |
 
 The last column covers only the items listed, not everything on chiptunes.app.
 
@@ -40,7 +40,7 @@ Any of the five can be converted to any other. Each conversion is a new
 arrangement, so converting there and back does not restore the original.
 Save the song as JSON first if you want to keep it.
 
-The Remix Mode keys in the Chiptunes studio do a related job for the song that
+The Remix Mode keys in the Chiptunes.app studio do a related job for the song that
 is playing. There can be a short gap at the switch.
 
 ## The Five Chips cartridges
@@ -60,7 +60,7 @@ in the browser.
 The C64 screen also lists `1/2/3` for mute and `F` for the filter mode. Those
 labels do not match the keys the program reads, so use the joystick.
 
-Chiptunes exports Genesis cartridges as `.md`. The release file is named `.bin`,
+Chiptunes.app exports Genesis cartridges as `.md`. The release file is named `.bin`,
 and the format is the same.
 
 The `.nsf`, `.sid`, and `.vgm` files are the same song for music players.
