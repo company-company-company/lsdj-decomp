@@ -1,9 +1,44 @@
 # lsdj-decomp
 
-A byte-matching decompilation of Little Sound Dj 9.4.2 for Game Boy.
+A byte-matching decompilation of Little Sound Dj 9.4.2 for Game Boy, released
+alongside new LSDj-style trackers for NES, Genesis, Commodore 64, and Master
+System.
+
+- **Rebuild LSDj from C.** All 687 C functions match. With your own copy of the
+  ROM, `make compare` produces the same file, byte for byte.
+- **Use the trackers.** All five run in the browser at
+  [chiptunes.app](https://chiptunes.app), and a song can move between any two
+  consoles. No ROM needed.
+- **Download the cartridges.** The
+  [latest release](https://github.com/company-company-company/lsdj-decomp/releases/latest)
+  has one original song built for all five consoles.
+
+Read more: [LSDj Decomp](https://companycompany.company/products/lsdj-decomp) and
+[Chiptunes](https://companycompany.company/products/chiptunes).
 
 This is an independent project. It is not affiliated with or endorsed by
-Johan Kotlinski, the author of Little Sound Dj.
+Johan Kotlinski, the author of Little Sound Dj. This repository and its
+releases contain no LSDj ROM. Buy LSDj at
+[littlesounddj.com](https://www.littlesounddj.com).
+
+## The five consoles
+
+LSDj itself runs only on the Game Boy, and that is what this repository
+decompiles. The trackers in Chiptunes are new programs written for each sound
+chip. They keep LSDj's Song, Chain, Phrase, Table, and Groove workflow.
+**Their source is part of Chiptunes and is not in this repository.** See
+[docs/CONSOLES.md](docs/CONSOLES.md) for channels, file formats, cartridge
+controls, and how songs are converted.
+
+| Console | Sound chip | Channels | Tracker exports |
+| --- | --- | --- | --- |
+| Game Boy | DMG APU | 4 | `.gb`, `.pocket` |
+| NES | Ricoh 2A03 | 5 | `.nes`, `.nsf` |
+| Genesis / Mega Drive | YM2612 + SN76489 | 10 | `.md`, `.vgm` |
+| Commodore 64 | MOS 6581 / 8580 SID | 3 | `.prg`, `.sid` |
+| Master System | SN76489, optional YM2413 | 4 | `.sms`, `.vgm` |
+
+## About the decompilation
 
 The tracked source is the work that cannot be recovered mechanically from the
 ROM: symbol maps, semantic constants, data/code boundaries, tooling, and
