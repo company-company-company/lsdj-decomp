@@ -9,7 +9,7 @@ cartridges attached to the releases here.
 | | Where it lives | Contains LSDj code? |
 | --- | --- | --- |
 | LSDj 9.4.2 decompilation | This repository | C and symbol maps that rebuild it. No ROM. |
-| Trackers for five consoles | Chiptunes.app, not in this repository | No. Written from scratch. |
+| Trackers for five consoles | [trackers/](../trackers/README.md), and playable at Chiptunes.app | No. Written from scratch. |
 | "Five Chips" cartridges | GitHub releases | No. Built by the Chiptunes.app exporters. |
 
 The last column covers only the items listed, not everything on chiptunes.app.

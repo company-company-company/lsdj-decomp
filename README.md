@@ -26,7 +26,7 @@ releases contain no LSDj ROM. Buy LSDj at
 LSDj itself runs only on the Game Boy, and that is what this repository
 decompiles. The trackers in Chiptunes.app are new programs written for each sound
 chip. They keep LSDj's Song, Chain, Phrase, Table, and Groove workflow.
-**Their source is part of Chiptunes.app and is not in this repository.** See
+Their source is in [trackers/](trackers/README.md). See
 [docs/CONSOLES.md](docs/CONSOLES.md) for channels, file formats, cartridge
 controls, and how songs are converted.
 

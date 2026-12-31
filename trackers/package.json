@@ -1,0 +1,15 @@
+{
+  "name": "chiptunes-console-trackers",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LSDj-style trackers for Game Boy, NES, Genesis, Commodore 64 and Master System, from Chiptunes.app.",
+  "license": "MIT",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "start": "esbuild web/app.ts --bundle --format=esm '--external:node:*' --outfile=web/dist/app.js --servedir=web --serve=127.0.0.1:4600",
+    "build": "esbuild web/app.ts --bundle --format=esm '--external:node:*' --minify --outfile=web/dist/app.js",
+    "test": "node scripts/verify-adapt.mjs && node scripts/verify-rom-boot.mjs",
+    "export": "node examples/export.mjs"
+  },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}
