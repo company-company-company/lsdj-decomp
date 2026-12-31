@@ -41,7 +41,7 @@ arrangement, so converting there and back does not restore the original.
 Save the song as JSON first if you want to keep it.
 
 The Remix Mode keys in the Chiptunes studio do a related job for the song that
-is playing, without stopping it.
+is playing. There can be a short gap at the switch.
 
 ## The Five Chips cartridges
 
